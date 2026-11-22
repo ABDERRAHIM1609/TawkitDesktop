@@ -1,6 +1,5 @@
 package com.tawkit.view;
 
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -11,8 +10,8 @@ import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 
 /**
- * Écran noir post-Adhan destiné à ne pas éblouir les fidèles dans la mosquée.
- * Affiche discrètement le compte à rebours de l'Iqama et l'état du micro.
+ * Écran noir de recueillement post-Adhan destiné à ne pas éblouir les fidèles.
+ * Affiche discrètement le compte à rebours de l'Iqama et l'état d'écoute du micro.
  * Géré par le Membre 2.
  */
 public class BlackScreenPanel extends JPanel {
@@ -21,10 +20,9 @@ public class BlackScreenPanel extends JPanel {
     private final JLabel countdownLabel;
     private final JLabel micStatusLabel;
 
-    // Couleurs douces pour préserver l'obscurité de la salle de prière
-    private static final Color AMBER_MUTED = new Color(180, 130, 45, 180);
-    private static final Color GRAY_MUTED = new Color(120, 120, 120, 160);
-    private static final Color GREEN_MUTED = new Color(70, 140, 80, 180);
+    private static final Color AMBER_MUTED = new Color(220, 165, 60, 200);
+    private static final Color GRAY_MUTED = new Color(140, 140, 140, 160);
+    private static final Color GREEN_MUTED = new Color(80, 170, 95, 200);
 
     public BlackScreenPanel() {
         setBackground(Color.BLACK);
@@ -32,36 +30,34 @@ public class BlackScreenPanel extends JPanel {
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;
-        gbc.insets = new Insets(8, 8, 8, 8);
+        gbc.insets = new Insets(10, 10, 10, 10);
         gbc.anchor = GridBagConstraints.CENTER;
 
-        // Titre sobre
-        titleLabel = new JLabel("TEMPS D'ATTENTE AVANT L'IQAMA", SwingConstants.CENTER);
-        titleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 20));
+        // Titre sobre bilingue
+        titleLabel = new JLabel("وقت انتظار الإقامة  •  TEMPS D'ATTENTE IQAMA", SwingConstants.CENTER);
+        titleLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 26));
+        if (titleLabel.getFont().getName().equalsIgnoreCase("Dialog")) {
+            titleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 20));
+        }
         titleLabel.setForeground(GRAY_MUTED);
         gbc.gridy = 0;
         add(titleLabel, gbc);
 
         // Compte à rebours
         countdownLabel = new JLabel("Attente Iqama : --:--", SwingConstants.CENTER);
-        countdownLabel.setFont(new Font("Segoe UI", Font.BOLD, 48));
+        countdownLabel.setFont(new Font("Segoe UI", Font.BOLD, 54));
         countdownLabel.setForeground(AMBER_MUTED);
         gbc.gridy = 1;
         add(countdownLabel, gbc);
 
         // Indicateur micro
-        micStatusLabel = new JLabel("● Microphone actif (en écoute)", SwingConstants.CENTER);
-        micStatusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        micStatusLabel = new JLabel("● Microphone actif (en écoute)  •  الميكروفون قيد الاستماع", SwingConstants.CENTER);
+        micStatusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 17));
         micStatusLabel.setForeground(GREEN_MUTED);
         gbc.gridy = 2;
         add(micStatusLabel, gbc);
     }
 
-    /**
-     * Met à jour le temps restant et l'état d'écoute du micro.
-     * @param totalSecondsRemaining secondes restantes
-     * @param micActive true si le micro est en écoute active
-     */
     public void updateCountdown(int totalSecondsRemaining, boolean micActive) {
         int minutes = Math.max(0, totalSecondsRemaining / 60);
         int seconds = Math.max(0, totalSecondsRemaining % 60);
@@ -69,7 +65,7 @@ public class BlackScreenPanel extends JPanel {
         countdownLabel.setText(String.format("Attente Iqama : %02d:%02d", minutes, seconds));
 
         if (micActive) {
-            micStatusLabel.setText("● Microphone actif (en écoute)");
+            micStatusLabel.setText("● Microphone actif (en écoute)  •  الميكروفون قيد الاستماع");
             micStatusLabel.setForeground(GREEN_MUTED);
         } else {
             micStatusLabel.setText("○ Minuteur seul (micro désactivé)");
@@ -79,6 +75,6 @@ public class BlackScreenPanel extends JPanel {
 
     public void reset() {
         countdownLabel.setText("Attente Iqama : --:--");
-        micStatusLabel.setText("● Microphone actif (en écoute)");
+        micStatusLabel.setText("● Microphone actif (en écoute)  •  الميكروفون قيد الاستماع");
     }
 }

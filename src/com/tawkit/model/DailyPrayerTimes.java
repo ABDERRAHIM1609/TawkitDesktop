@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Représente les 6 horaires de prière d'une journée.
+ * Représente les horaires de prière d'une journée avec support bilingue et calcul du Duha.
  * Géré par le Membre 1.
  */
 public class DailyPrayerTimes {
@@ -26,6 +26,11 @@ public class DailyPrayerTimes {
 
     public static final List<String> MANDATORY_NAMES = Collections.unmodifiableList(
             Arrays.asList(FAJR, DOHR, ASR, MAGHRIB, ICHA)
+    );
+
+    // Ordre des 5 prières pour l'affichage des arches (de droite à gauche : Fajr -> Dohr -> Asr -> Maghrib -> Icha)
+    public static final List<String> FIVE_PRAYERS_RTL = Collections.unmodifiableList(
+            Arrays.asList(ICHA, MAGHRIB, ASR, DOHR, FAJR)
     );
 
     private final LocalTime fajr;
@@ -53,6 +58,13 @@ public class DailyPrayerTimes {
         return chourouq;
     }
 
+    /**
+     * L'heure du Duha commence traditionnellement ~15 minutes après le lever du soleil (Chourouq).
+     */
+    public LocalTime getDuha() {
+        return chourouq.plusMinutes(15);
+    }
+
     public LocalTime getDohr() {
         return dohr;
     }
@@ -78,6 +90,7 @@ public class DailyPrayerTimes {
         return switch (normalized) {
             case "fajr" -> fajr;
             case "chourouq", "shurouq", "sunrise" -> chourouq;
+            case "duha", "doha" -> getDuha();
             case "dohr", "dhuhr", "zuhr" -> dohr;
             case "asr" -> asr;
             case "maghrib", "maghreb" -> maghrib;
@@ -92,6 +105,7 @@ public class DailyPrayerTimes {
         return switch (normalized) {
             case "fajr" -> "الفجر";
             case "chourouq", "shurouq", "sunrise" -> "الشروق";
+            case "duha", "doha" -> "الضحى";
             case "dohr", "dhuhr", "zuhr" -> "الظهر";
             case "asr" -> "العصر";
             case "maghrib", "maghreb" -> "المغرب";

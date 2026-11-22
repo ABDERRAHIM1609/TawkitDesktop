@@ -28,6 +28,9 @@ public class ConfigManager {
     public static final String KEY_VOICE_THRESHOLD = "voice.threshold";
     public static final String KEY_HIJRI_ADJUSTMENT = "hijri.adjustment";
     public static final String KEY_ANNOUNCEMENT_TEXT = "announcement.text";
+    public static final String KEY_QURAN_VERSE = "quran.verse";
+    public static final String KEY_WEATHER_TEMP = "weather.temp";
+    public static final String KEY_WEATHER_MINMAX = "weather.minmax";
 
     private final File configFile;
     private final Properties properties = new Properties();
@@ -41,9 +44,6 @@ public class ConfigManager {
         load();
     }
 
-    /**
-     * Charge le fichier properties ou l'initialise avec les valeurs par défaut s'il n'existe pas.
-     */
     public synchronized void load() {
         if (!configFile.exists()) {
             initDefaults();
@@ -62,40 +62,45 @@ public class ConfigManager {
     }
 
     private void initDefaults() {
-        properties.setProperty(KEY_MOSQUE_NAME, "Grande Mosquée Al-Rahma");
+        properties.setProperty(KEY_MOSQUE_NAME, "مسجد النور");
         properties.setProperty(KEY_CITY_CSV, "horaires_ville.csv");
-        properties.setProperty(KEY_IQAMA_FAJR, "20");
-        properties.setProperty(KEY_IQAMA_DOHR, "15");
-        properties.setProperty(KEY_IQAMA_ASR, "15");
+        properties.setProperty(KEY_IQAMA_FAJR, "10");
+        properties.setProperty(KEY_IQAMA_DOHR, "10");
+        properties.setProperty(KEY_IQAMA_ASR, "10");
         properties.setProperty(KEY_IQAMA_MAGHRIB, "10");
-        properties.setProperty(KEY_IQAMA_ICHA, "15");
+        properties.setProperty(KEY_IQAMA_ICHA, "10");
         properties.setProperty(KEY_VOICE_ENABLED, "true");
         properties.setProperty(KEY_VOICE_THRESHOLD, "2500");
         properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
-                "Prière du Vendredi à 13h15 | Prière de bien éteindre vos téléphones portables | Qu'Allah accepte vos prières");
+                "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين | قال ﷺ : أرحنا بها يا بلال");
+        properties.setProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");
+        properties.setProperty(KEY_WEATHER_TEMP, "22°");
+        properties.setProperty(KEY_WEATHER_MINMAX, "30° 22°");
     }
 
     private void ensureDefaults() {
-        if (!properties.containsKey(KEY_MOSQUE_NAME)) properties.setProperty(KEY_MOSQUE_NAME, "Grande Mosquée Al-Rahma");
+        if (!properties.containsKey(KEY_MOSQUE_NAME)) properties.setProperty(KEY_MOSQUE_NAME, "مسجد النور");
         if (!properties.containsKey(KEY_CITY_CSV)) properties.setProperty(KEY_CITY_CSV, "horaires_ville.csv");
-        if (!properties.containsKey(KEY_IQAMA_FAJR)) properties.setProperty(KEY_IQAMA_FAJR, "20");
-        if (!properties.containsKey(KEY_IQAMA_DOHR)) properties.setProperty(KEY_IQAMA_DOHR, "15");
-        if (!properties.containsKey(KEY_IQAMA_ASR)) properties.setProperty(KEY_IQAMA_ASR, "15");
+        if (!properties.containsKey(KEY_IQAMA_FAJR)) properties.setProperty(KEY_IQAMA_FAJR, "10");
+        if (!properties.containsKey(KEY_IQAMA_DOHR)) properties.setProperty(KEY_IQAMA_DOHR, "10");
+        if (!properties.containsKey(KEY_IQAMA_ASR)) properties.setProperty(KEY_IQAMA_ASR, "10");
         if (!properties.containsKey(KEY_IQAMA_MAGHRIB)) properties.setProperty(KEY_IQAMA_MAGHRIB, "10");
-        if (!properties.containsKey(KEY_IQAMA_ICHA)) properties.setProperty(KEY_IQAMA_ICHA, "15");
+        if (!properties.containsKey(KEY_IQAMA_ICHA)) properties.setProperty(KEY_IQAMA_ICHA, "10");
         if (!properties.containsKey(KEY_VOICE_ENABLED)) properties.setProperty(KEY_VOICE_ENABLED, "true");
         if (!properties.containsKey(KEY_VOICE_THRESHOLD)) properties.setProperty(KEY_VOICE_THRESHOLD, "2500");
         if (!properties.containsKey(KEY_HIJRI_ADJUSTMENT)) properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         if (!properties.containsKey(KEY_ANNOUNCEMENT_TEXT)) {
             properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
-                    "Prière du Vendredi à 13h15 | Prière de bien éteindre vos téléphones portables | Qu'Allah accepte vos prières");
+                    "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين | قال ﷺ : أرحنا بها يا بلال");
         }
+        if (!properties.containsKey(KEY_QURAN_VERSE)) {
+            properties.setProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");
+        }
+        if (!properties.containsKey(KEY_WEATHER_TEMP)) properties.setProperty(KEY_WEATHER_TEMP, "22°");
+        if (!properties.containsKey(KEY_WEATHER_MINMAX)) properties.setProperty(KEY_WEATHER_MINMAX, "30° 22°");
     }
 
-    /**
-     * Sauvegarde les propriétés dans config/tawkit_config.properties en UTF-8.
-     */
     public synchronized void save() {
         File parent = configFile.getParentFile();
         if (parent != null && !parent.exists()) {
@@ -113,7 +118,7 @@ public class ConfigManager {
 
     // Getters et Setters typés
     public String getMosqueName() {
-        return properties.getProperty(KEY_MOSQUE_NAME, "Mosquée");
+        return properties.getProperty(KEY_MOSQUE_NAME, "مسجد النور");
     }
 
     public void setMosqueName(String name) {
@@ -129,7 +134,7 @@ public class ConfigManager {
     }
 
     public int getIqamaMinutes(String prayerName) {
-        if (prayerName == null) return 15;
+        if (prayerName == null) return 10;
         String key = switch (prayerName.trim().toLowerCase()) {
             case "fajr" -> KEY_IQAMA_FAJR;
             case "dohr", "dhuhr", "zuhr" -> KEY_IQAMA_DOHR;
@@ -139,24 +144,24 @@ public class ConfigManager {
             default -> null;
         };
         if (key != null) {
-            return getInt(key, 15);
+            return getInt(key, 10);
         }
-        return 15;
+        return 10;
     }
 
-    public int getIqamaFajr() { return getInt(KEY_IQAMA_FAJR, 20); }
+    public int getIqamaFajr() { return getInt(KEY_IQAMA_FAJR, 10); }
     public void setIqamaFajr(int val) { properties.setProperty(KEY_IQAMA_FAJR, String.valueOf(val)); }
 
-    public int getIqamaDohr() { return getInt(KEY_IQAMA_DOHR, 15); }
+    public int getIqamaDohr() { return getInt(KEY_IQAMA_DOHR, 10); }
     public void setIqamaDohr(int val) { properties.setProperty(KEY_IQAMA_DOHR, String.valueOf(val)); }
 
-    public int getIqamaAsr() { return getInt(KEY_IQAMA_ASR, 15); }
+    public int getIqamaAsr() { return getInt(KEY_IQAMA_ASR, 10); }
     public void setIqamaAsr(int val) { properties.setProperty(KEY_IQAMA_ASR, String.valueOf(val)); }
 
     public int getIqamaMaghrib() { return getInt(KEY_IQAMA_MAGHRIB, 10); }
     public void setIqamaMaghrib(int val) { properties.setProperty(KEY_IQAMA_MAGHRIB, String.valueOf(val)); }
 
-    public int getIqamaIcha() { return getInt(KEY_IQAMA_ICHA, 15); }
+    public int getIqamaIcha() { return getInt(KEY_IQAMA_ICHA, 10); }
     public void setIqamaIcha(int val) { properties.setProperty(KEY_IQAMA_ICHA, String.valueOf(val)); }
 
     public boolean isVoiceEnabled() {
@@ -189,6 +194,30 @@ public class ConfigManager {
 
     public void setAnnouncementText(String text) {
         properties.setProperty(KEY_ANNOUNCEMENT_TEXT, text != null ? text : "");
+    }
+
+    public String getQuranVerse() {
+        return properties.getProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");
+    }
+
+    public void setQuranVerse(String verse) {
+        properties.setProperty(KEY_QURAN_VERSE, verse != null ? verse : "");
+    }
+
+    public String getWeatherTemp() {
+        return properties.getProperty(KEY_WEATHER_TEMP, "22°");
+    }
+
+    public void setWeatherTemp(String temp) {
+        properties.setProperty(KEY_WEATHER_TEMP, temp);
+    }
+
+    public String getWeatherMinMax() {
+        return properties.getProperty(KEY_WEATHER_MINMAX, "30° 22°");
+    }
+
+    public void setWeatherMinMax(String minmax) {
+        properties.setProperty(KEY_WEATHER_MINMAX, minmax);
     }
 
     public int getInt(String key, int defaultValue) {

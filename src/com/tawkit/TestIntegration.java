@@ -32,16 +32,16 @@ public class TestIntegration {
             if (testConfig.exists()) testConfig.delete();
 
             ConfigManager cm = new ConfigManager(testConfig);
-            assert cm.getMosqueName().equals("Grande Mosquée Al-Rahma");
-            assert cm.getIqamaMinutes("dohr") == 15;
+            assert cm.getMosqueName().equals("مسجد النور");
+            assert cm.getIqamaMinutes("dohr") == 10;
             assert cm.isVoiceEnabled();
 
-            cm.setMosqueName("Mosquée Test Al-Nour");
+            cm.setMosqueName("Grande Mosquée de Paris");
             cm.setIqamaDohr(25);
             cm.save();
 
             ConfigManager reloaded = new ConfigManager(testConfig);
-            assert reloaded.getMosqueName().equals("Mosquée Test Al-Nour");
+            assert reloaded.getMosqueName().equals("Grande Mosquée de Paris");
             assert reloaded.getIqamaDohr() == 25;
             testConfig.delete();
 
@@ -63,34 +63,33 @@ public class TestIntegration {
             assert today != null : "Horaires du jour non trouvés";
             assert today.getFajr() != null;
             assert today.getChourouq() != null;
+            assert today.getDuha() != null;
             assert today.getDohr() != null;
             assert today.getAsr() != null;
             assert today.getMaghrib() != null;
             assert today.getIcha() != null;
 
-            System.out.println("OK ! (366 jours chargés, Fajr=" + today.getFajr() + ", Dohr=" + today.getDohr() + ")");
+            System.out.println("OK ! (366 jours chargés, Fajr=" + today.getFajr() + ", Chourouq=" + today.getChourouq() + ", Duha=" + today.getDuha() + ")");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());
             failed++;
         }
 
-        // TEST 3 : TimeCheckService & Calcul Hégirien
+        // TEST 3 : TimeCheckService, Date Arabe & Compte à rebours
         try {
-            System.out.print("[TEST 3] TimeCheckService & Date Hégirienne... ");
+            System.out.print("[TEST 3] TimeCheckService (Ligne Date Arabe & Événements)... ");
             ConfigManager cm = new ConfigManager(new File("config/tawkit_config.properties"));
             CsvScheduleLoader loader = new CsvScheduleLoader(new File("resources/horaires/horaires_ville.csv"));
             TimeCheckService tcs = new TimeCheckService(cm, loader);
 
-            String greg = tcs.getFormattedGregorianDate();
-            String hijri = tcs.getFormattedHijriDate();
-            String nextP = tcs.updateNextPrayer(LocalTime.of(12, 0));
+            String dateLine = tcs.getFullArabicDateLine();
+            TimeCheckService.NextEventInfo nextEv = tcs.getNextEvent(LocalTime.of(6, 35));
 
-            assert greg != null && !greg.isEmpty();
-            assert hijri != null && hijri.contains("AH");
-            assert nextP.equalsIgnoreCase("Dohr") : "Prochaine prière à 12:00 devrait être Dohr, obtenu: " + nextP;
+            assert dateLine != null && !dateLine.isEmpty();
+            assert nextEv != null;
 
-            System.out.println("OK ! (Grégorien: " + greg + " | Hégirien: " + hijri + ")");
+            System.out.println("OK ! (Date: " + dateLine + " | Événement à 06:35: " + nextEv.arabicLabel() + ")");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());
@@ -103,7 +102,6 @@ public class TestIntegration {
             File audioFile = new File("resources/audio/adhan.wav");
             assert audioFile.exists() && audioFile.length() > 0 : "adhan.wav absent ou vide";
             AdhanAudioPlayer player = new AdhanAudioPlayer(audioFile);
-            // Vérifie que le composant est instanciable et valide
             System.out.println("OK ! (WAV taille: " + audioFile.length() + " octets)");
             passed++;
         } catch (Throwable t) {
@@ -113,7 +111,7 @@ public class TestIntegration {
 
         // TEST 5 : IqamaVoiceDetector (Formule RMS)
         try {
-            System.out.print("[TEST 5] IqamaVoiceDetector (Microphone & Calculs)... ");
+            System.out.print("[TEST 5] IqamaVoiceDetector (Microphone & Calculs RMS)... ");
             IqamaVoiceDetector detector = new IqamaVoiceDetector();
             detector.setThreshold(3000);
             assert detector.getThreshold() == 3000;

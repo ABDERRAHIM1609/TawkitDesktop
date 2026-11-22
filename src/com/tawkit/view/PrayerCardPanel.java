@@ -1,6 +1,7 @@
 package com.tawkit.view;
 
 import com.tawkit.model.DailyPrayerTimes;
+import com.tawkit.model.I18n;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -18,7 +19,7 @@ import javax.swing.JPanel;
 
 /**
  * Carte de prière en forme d'arche / dôme islamique (Mihrab)
- * conforme à la charte visuelle de l'écran de mosquée.
+ * conforme à la charte visuelle de l'écran de mosquée et bilingue.
  * Géré par le Membre 2.
  */
 public class PrayerCardPanel extends JPanel {
@@ -41,6 +42,7 @@ public class PrayerCardPanel extends JPanel {
 
     private static final Color COLOR_IQAMA = new Color(240, 225, 180);
     private static final Color COLOR_ARABIC_NAME = new Color(255, 248, 235);
+    private static final Color COLOR_FRENCH_SUB = new Color(230, 205, 140);
     private static final Color COLOR_TIME = Color.WHITE;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("H:mm");
@@ -105,7 +107,6 @@ public class PrayerCardPanel extends JPanel {
         float x0 = margin;
         float y0 = margin;
 
-        // Silhouette architecturale du Mihrab (arche pointue islamique)
         float archHeight = h * 0.36f;
         float apexX = x0 + w / 2.0f;
         float apexY = y0;
@@ -114,33 +115,26 @@ public class PrayerCardPanel extends JPanel {
 
         Path2D.Float mihrabPath = new Path2D.Float();
         mihrabPath.moveTo(apexX, apexY);
-        // Courbe épaule droite
         mihrabPath.curveTo(apexX + w * 0.28f, y0 + archHeight * 0.12f,
                 x0 + w, y0 + archHeight * 0.52f,
                 x0 + w, shoulderY);
-        // Descente verticale droite
         mihrabPath.lineTo(x0 + w, y0 + h - cornerR);
-        // Coin inférieur droit
         mihrabPath.quadTo(x0 + w, y0 + h, x0 + w - cornerR, y0 + h);
-        // Bord inférieur
         mihrabPath.lineTo(x0 + cornerR, y0 + h);
-        // Coin inférieur gauche
         mihrabPath.quadTo(x0, y0 + h, x0, y0 + h - cornerR);
-        // Montée verticale gauche
         mihrabPath.lineTo(x0, shoulderY);
-        // Courbe vers l'apex gauche
         mihrabPath.curveTo(x0, y0 + archHeight * 0.52f,
                 apexX - w * 0.28f, y0 + archHeight * 0.12f,
                 apexX, apexY);
         mihrabPath.closePath();
 
-        // 1. Fond de l'arche avec dégradé
+        // Fond
         Color topColor = isHighlighted ? BG_ARCH_HIGHLIGHT_TOP : BG_ARCH_NORMAL_TOP;
         Color bottomColor = isHighlighted ? BG_ARCH_HIGHLIGHT_BOTTOM : BG_ARCH_NORMAL_BOTTOM;
         g2.setPaint(new GradientPaint(0, y0, topColor, 0, y0 + h, bottomColor));
         g2.fill(mihrabPath);
 
-        // 2. Bordure / Halo de surbrillance
+        // Bordure
         if (isHighlighted) {
             g2.setColor(GLOW_HIGHLIGHT);
             g2.setStroke(new BasicStroke(8.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -155,7 +149,7 @@ public class PrayerCardPanel extends JPanel {
             g2.draw(mihrabPath);
         }
 
-        // 3. Décompte d'Iqama au sommet de l'arche (ex: 10')
+        // 1. Décompte d'Iqama au sommet (ex: 10')
         String iqamaText = iqamaMinutes + "'";
         g2.setFont(new Font("Segoe UI", Font.BOLD, 22));
         g2.setColor(isHighlighted ? new Color(255, 235, 140) : COLOR_IQAMA);
@@ -164,24 +158,31 @@ public class PrayerCardPanel extends JPanel {
         int iqamaY = (int) (y0 + 38);
         g2.drawString(iqamaText, iqamaX, iqamaY);
 
-        // 4. Nom de la prière en Arabe au centre de l'arche (ex: الفجر, الظهر, etc.)
-        g2.setFont(new Font("Traditional Arabic", Font.BOLD, 34));
+        // 2. Nom en Arabe au centre de l'arche
+        g2.setFont(new Font("Traditional Arabic", Font.BOLD, 33));
         if (g2.getFont().getName().equalsIgnoreCase("Dialog")) {
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 28));
+            g2.setFont(new Font("Segoe UI", Font.BOLD, 26));
         }
         g2.setColor(COLOR_ARABIC_NAME);
         FontMetrics fmArabic = g2.getFontMetrics();
         int arabicX = (int) (apexX - fmArabic.stringWidth(arabicName) / 2.0f);
-        int arabicY = (int) (y0 + archHeight + 12);
+        int arabicY = (int) (y0 + archHeight + 8);
         g2.drawString(arabicName, arabicX, arabicY);
 
-        // 5. Horaire de la prière en grand au bas de la carte (ex: 5:41, 12:34)
+        // Sous-titre en Français (bilinguisme élégant)
+        g2.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        g2.setColor(COLOR_FRENCH_SUB);
+        FontMetrics fmFr = g2.getFontMetrics();
+        int frX = (int) (apexX - fmFr.stringWidth(prayerName.toUpperCase()) / 2.0f);
+        g2.drawString(prayerName.toUpperCase(), frX, arabicY + 16);
+
+        // 3. Horaire en grand au bas
         String timeStr = (prayerTime != null) ? prayerTime.format(TIME_FMT) : "--:--";
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 54));
+        g2.setFont(new Font("Segoe UI", Font.BOLD, 52));
         g2.setColor(COLOR_TIME);
         FontMetrics fmTime = g2.getFontMetrics();
         int timeX = (int) (apexX - fmTime.stringWidth(timeStr) / 2.0f);
-        int timeY = (int) (y0 + h - 22);
+        int timeY = (int) (y0 + h - 20);
         g2.drawString(timeStr, timeX, timeY);
 
         g2.dispose();

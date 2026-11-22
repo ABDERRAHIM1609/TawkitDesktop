@@ -180,15 +180,28 @@ public class TimeCheckService {
         for (String ev : sequence) {
             LocalTime t = todayTimes.getTime(ev);
             if (t != null && now.isBefore(t)) {
-                String label = switch (ev) {
-                    case DailyPrayerTimes.CHOUROUQ -> "المتبقي لشروق";
-                    case DailyPrayerTimes.FAJR -> "المتبقي لصلاة الفجر";
-                    case DailyPrayerTimes.DOHR -> "المتبقي لصلاة الظهر";
-                    case DailyPrayerTimes.ASR -> "المتبقي لصلاة العصر";
-                    case DailyPrayerTimes.MAGHRIB -> "المتبقي لصلاة المغرب";
-                    case DailyPrayerTimes.ICHA -> "المتبقي لصلاة العشاء";
-                    default -> "المتبقي للصلاة";
-                };
+                String label;
+                if (I18n.isFrench()) {
+                    label = switch (ev) {
+                        case DailyPrayerTimes.CHOUROUQ -> "Temps restant : Shuruq";
+                        case DailyPrayerTimes.FAJR -> "Temps restant : Fajr";
+                        case DailyPrayerTimes.DOHR -> "Temps restant : Dohr";
+                        case DailyPrayerTimes.ASR -> "Temps restant : Asr";
+                        case DailyPrayerTimes.MAGHRIB -> "Temps restant : Maghrib";
+                        case DailyPrayerTimes.ICHA -> "Temps restant : Icha";
+                        default -> "Prochaine prière";
+                    };
+                } else {
+                    label = switch (ev) {
+                        case DailyPrayerTimes.CHOUROUQ -> "المتبقي لشروق";
+                        case DailyPrayerTimes.FAJR -> "المتبقي لصلاة الفجر";
+                        case DailyPrayerTimes.DOHR -> "المتبقي لصلاة الظهر";
+                        case DailyPrayerTimes.ASR -> "المتبقي لصلاة العصر";
+                        case DailyPrayerTimes.MAGHRIB -> "المتبقي لصلاة المغرب";
+                        case DailyPrayerTimes.ICHA -> "المتبقي لصلاة العشاء";
+                        default -> "المتبقي للصلاة";
+                    };
+                }
                 long secs = Duration.between(now, t).getSeconds();
                 return new NextEventInfo(ev, label, t, secs);
             }
@@ -199,7 +212,8 @@ public class TimeCheckService {
         long secsUntilMidnight = Duration.between(now, LocalTime.MAX).getSeconds() + 1;
         long secsFromMidnight = Duration.between(LocalTime.MIN, fajrTime).getSeconds();
         long totalSecs = secsUntilMidnight + secsFromMidnight;
-        return new NextEventInfo(DailyPrayerTimes.FAJR, "المتبقي لصلاة الفجر", fajrTime, totalSecs);
+        String fajrLabel = I18n.isFrench() ? "Temps restant : Fajr" : "المتبقي لصلاة الفجر";
+        return new NextEventInfo(DailyPrayerTimes.FAJR, fajrLabel, fajrTime, totalSecs);
     }
 
     /**
@@ -265,10 +279,57 @@ public class TimeCheckService {
     }
 
     /**
+     * Retourne la ligne de date selon la langue active (Arabe ou Français).
+     */
+    public String getFormattedDateLine() {
+        if (I18n.isFrench()) {
+            return getFormattedGregorianDate() + "  •  " + getFormattedHijriDateFrench();
+        }
+        return getFullArabicDateLine();
+    }
+
+    public String getFormattedHijriDateFrench() {
+        int adjustment = configManager.getHijriAdjustment();
+        HijrahDate hijrahDate = HijrahDate.now();
+        if (adjustment != 0) {
+            hijrahDate = hijrahDate.plus(adjustment, ChronoUnit.DAYS);
+        }
+
+        int hDay = hijrahDate.get(ChronoField.DAY_OF_MONTH);
+        int hMonth = hijrahDate.get(ChronoField.MONTH_OF_YEAR);
+        int hYear = hijrahDate.get(ChronoField.YEAR);
+
+        String monthName = switch (hMonth) {
+            case 1 -> "Mouharram";
+            case 2 -> "Safar";
+            case 3 -> "Rabi' al-Awwal";
+            case 4 -> "Rabi' ath-Thani";
+            case 5 -> "Joumada al-Oula";
+            case 6 -> "Joumada ath-Thania";
+            case 7 -> "Rajab";
+            case 8 -> "Cha'bane";
+            case 9 -> "Ramadan";
+            case 10 -> "Chawwal";
+            case 11 -> "Dhou al-Qi'da";
+            case 12 -> "Dhou al-Hijja";
+            default -> "Mois " + hMonth;
+        };
+
+        return String.format("%d %s %d AH", hDay, monthName, hYear);
+    }
+
+    /**
      * Retourne صباحاً ou مساءً selon l'heure.
      */
-    public static String getArabicAmPm(LocalTime time) {
+    public static String getAmPmLabel(LocalTime time) {
+        if (I18n.isFrench()) {
+            return (time.getHour() < 12) ? "Matin" : "Soir";
+        }
         return (time.getHour() < 12) ? "صباحاً" : "مساءً";
+    }
+
+    public static String getArabicAmPm(LocalTime time) {
+        return getAmPmLabel(time);
     }
 
     public String getFormattedHijriDate() {

@@ -2,6 +2,7 @@ package com.tawkit.view;
 
 import com.tawkit.model.ConfigManager;
 import com.tawkit.model.DailyPrayerTimes;
+import com.tawkit.model.I18n;
 import com.tawkit.model.TimeCheckService;
 
 import java.awt.BasicStroke;
@@ -34,15 +35,15 @@ import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Tableau de bord principal reproduisant fidèlement l'interface de télévision de mosquée :
+ * Tableau de bord principal bilingue (Arabe & Français) :
  * - Thème Rouge Impérial / Rubis avec motif géométrique islamique en filigrane
  * - Date bilingue Hégirienne & Grégorienne centrée
- * - Horloge géante blanche avec secondes et صباحاً / مساءً
+ * - Horloge géante blanche avec secondes et صباحاً / مساءً (ou Matin / Soir)
  * - Widget circulaire Shuruq & Duha en haut à droite
  * - Emblème mosquée et croissant à gauche
  * - Compte à rebours circulaire vers le prochain événement à droite
  * - Verset coranique calligraphié au centre ﴿ ... ﴾
- * - 5 cartes en arches de Mihrab de droite à gauche avec minuteur d'Iqama (10')
+ * - 5 cartes en arches de Mihrab bilingues avec minuteur d'Iqama (10')
  * - Hadith tournant du Prophète ﷺ au bas
  * Géré par le Membre 2.
  */
@@ -75,13 +76,14 @@ public class DashboardPanel extends JPanel {
     private final Map<String, PrayerCardPanel> cardMap = new LinkedHashMap<>();
 
     // Couleurs de la charte visuelle
-    private static final Color BG_TOP = new Color(118, 12, 24);    // Rouge bordeaux impérial
-    private static final Color BG_BOTTOM = new Color(60, 4, 10);   // Rubis profond
+    private static final Color BG_TOP = new Color(118, 12, 24);
+    private static final Color BG_BOTTOM = new Color(60, 4, 10);
     private static final Color GOLD_TEXT = new Color(248, 222, 128);
     private static final Color GOLD_MUTED = new Color(212, 175, 55, 190);
     private static final Color WHITE_GLOW = Color.WHITE;
 
-    private static final DateTimeFormatter CLOCK_HM_FMT = DateTimeFormatter.ofPattern("H:mm");
+    private static final DateTimeFormatter CLOCK_24_FMT = DateTimeFormatter.ofPattern("H:mm");
+    private static final DateTimeFormatter CLOCK_12_FMT = DateTimeFormatter.ofPattern("h:mm");
     private static final DateTimeFormatter SEC_FMT = DateTimeFormatter.ofPattern("ss");
     private static final DateTimeFormatter TIME_SIMPLE_FMT = DateTimeFormatter.ofPattern("H:mm");
 
@@ -141,12 +143,12 @@ public class DashboardPanel extends JPanel {
         topLeftPanel.add(Box.createVerticalStrut(3));
         topLeftPanel.add(weatherRow);
 
-        // B. Centre : Date Arabe & Grégorienne + Nom de la mosquée
+        // B. Centre : Date Bilingue + Nom de la mosquée
         JPanel topCenterPanel = new JPanel();
         topCenterPanel.setLayout(new BoxLayout(topCenterPanel, BoxLayout.Y_AXIS));
         topCenterPanel.setOpaque(false);
 
-        dateLineLabel = new JLabel(timeCheckService.getFullArabicDateLine(), SwingConstants.CENTER);
+        dateLineLabel = new JLabel(timeCheckService.getFormattedDateLine(), SwingConstants.CENTER);
         dateLineLabel.setAlignmentX(0.5f);
         dateLineLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 26));
         if (dateLineLabel.getFont().getName().equalsIgnoreCase("Dialog")) {
@@ -171,15 +173,18 @@ public class DashboardPanel extends JPanel {
         topRightPanel.setLayout(new BoxLayout(topRightPanel, BoxLayout.Y_AXIS));
         topRightPanel.setOpaque(false);
 
-        String shuruqStr = (initialTimes != null) ? initialTimes.getChourouq().format(TIME_SIMPLE_FMT) : "6:59";
-        String duhaStr = (initialTimes != null) ? initialTimes.getDuha().format(TIME_SIMPLE_FMT) : "7:14";
+        String shuruqPrefix = I18n.isFrench() ? "Shuruq " : "الشروق ";
+        String duhaPrefix = I18n.isFrench() ? "Duha " : "الضحى ";
 
-        shuruqTimeLabel = new JLabel("الشروق " + shuruqStr, SwingConstants.RIGHT);
+        String shuruqStr = (initialTimes != null) ? initialTimes.getChourouq().format(TIME_SIMPLE_FMT) : "6:59";
+        String duhaStr = (initialTimes != null) ? initialTimes.getDuha(configManager.getDuhaOffset()).format(TIME_SIMPLE_FMT) : "7:14";
+
+        shuruqTimeLabel = new JLabel(shuruqPrefix + shuruqStr, SwingConstants.RIGHT);
         shuruqTimeLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 21));
         shuruqTimeLabel.setForeground(GOLD_TEXT);
         shuruqTimeLabel.setAlignmentX(1.0f);
 
-        duhaTimeLabel = new JLabel("الضحى " + duhaStr, SwingConstants.RIGHT);
+        duhaTimeLabel = new JLabel(duhaPrefix + duhaStr, SwingConstants.RIGHT);
         duhaTimeLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 21));
         duhaTimeLabel.setForeground(GOLD_TEXT);
         duhaTimeLabel.setAlignmentX(1.0f);
@@ -200,9 +205,10 @@ public class DashboardPanel extends JPanel {
         // Widget gauche : Emblème Croissant & Mosquée
         JPanel mosqueEmblemWidget = createMosqueEmblemWidget();
 
-        // Widget centre : Horloge géante 6:35 avec secondes 02 et صباحاً
+        // Widget centre : Horloge géante avec secondes et AM/PM
         LocalTime now = LocalTime.now();
-        clockHourMinLabel = new JLabel(now.format(CLOCK_HM_FMT));
+        DateTimeFormatter clockFmt = configManager.isClock24h() ? CLOCK_24_FMT : CLOCK_12_FMT;
+        clockHourMinLabel = new JLabel(now.format(clockFmt));
         clockHourMinLabel.setFont(new Font("Segoe UI", Font.BOLD, 105));
         clockHourMinLabel.setForeground(WHITE_GLOW);
 
@@ -214,7 +220,7 @@ public class DashboardPanel extends JPanel {
         clockSecondsLabel.setFont(new Font("Segoe UI", Font.BOLD, 38));
         clockSecondsLabel.setForeground(WHITE_GLOW);
 
-        clockAmPmLabel = new JLabel(TimeCheckService.getArabicAmPm(now));
+        clockAmPmLabel = new JLabel(TimeCheckService.getAmPmLabel(now));
         clockAmPmLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 24));
         if (clockAmPmLabel.getFont().getName().equalsIgnoreCase("Dialog")) {
             clockAmPmLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
@@ -235,7 +241,7 @@ public class DashboardPanel extends JPanel {
         centerClockWrapper.add(secondsAndAmPmPanel);
         centerClockWrapper.add(Box.createHorizontalGlue());
 
-        // Widget droit : Compte à rebours circulaire (0:24 المتبقي لشروق)
+        // Widget droit : Compte à rebours circulaire
         JPanel countdownCircleWidget = createCountdownCircleWidget();
 
         heroSection.add(mosqueEmblemWidget, BorderLayout.WEST);
@@ -253,7 +259,7 @@ public class DashboardPanel extends JPanel {
         quranVerseLabel.setForeground(new Color(250, 225, 135));
         versePanel.add(quranVerseLabel, BorderLayout.CENTER);
 
-        // Regroupement du haut
+        // Regroupement supérieur
         JPanel upperContainer = new JPanel();
         upperContainer.setLayout(new BoxLayout(upperContainer, BoxLayout.Y_AXIS));
         upperContainer.setOpaque(false);
@@ -267,7 +273,6 @@ public class DashboardPanel extends JPanel {
         add(upperContainer, BorderLayout.NORTH);
 
         // ================= 4. ZONE BASSE : LES 5 ARCHES DE PRIÈRES =================
-        // Ordre RTL conforme à la photo : العشاء - المغرب - العصر - الظهر - الفجر
         cardsGridContainer = new JPanel(new GridLayout(1, 5, 20, 0));
         cardsGridContainer.setOpaque(false);
 
@@ -333,7 +338,7 @@ public class DashboardPanel extends JPanel {
         btn.setBorderPainted(false);
         btn.setContentAreaFilled(false);
         btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btn.setToolTipText("Paramètres & Administration (F12)");
+        btn.setToolTipText(I18n.isFrench() ? "Paramètres d'administration (F12)" : "إعدادات الإدارة والتحكم (F12)");
         btn.addActionListener(e -> {
             if (onMenuClick != null) onMenuClick.run();
         });
@@ -379,7 +384,6 @@ public class DashboardPanel extends JPanel {
                 g2.setColor(new Color(238, 42, 53));
                 g2.fill(triangle);
 
-                // Fin liseré de bordure
                 g2.setColor(new Color(255, 255, 255, 60));
                 g2.drawRect(0, 0, w - 1, h - 1);
 
@@ -402,11 +406,11 @@ public class DashboardPanel extends JPanel {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-                // Soleil doré en arrière-plan
+                // Soleil
                 g2.setColor(new Color(255, 205, 50));
                 g2.fillOval(4, 2, 11, 11);
 
-                // Nuage blanc duveteux devant
+                // Nuage
                 g2.setColor(new Color(255, 255, 255, 230));
                 g2.fillOval(2, 8, 10, 9);
                 g2.fillOval(7, 6, 12, 11);
@@ -437,21 +441,17 @@ public class DashboardPanel extends JPanel {
                 int x = (w - size) / 2;
                 int y = (h - size) / 2;
 
-                // Anneau extérieur lumineux
                 g2.setColor(new Color(255, 255, 255, 35));
                 g2.setStroke(new BasicStroke(4.0f));
                 g2.drawOval(x, y, size, size);
 
-                // Anneau intérieur fin
                 g2.setColor(new Color(255, 255, 255, 70));
                 g2.setStroke(new BasicStroke(1.5f));
                 g2.drawOval(x + 5, y + 5, size - 10, size - 10);
 
-                // Fond tamisé doux
                 g2.setColor(new Color(255, 255, 255, 12));
                 g2.fillOval(x + 5, y + 5, size - 10, size - 10);
 
-                // Croissant de lune
                 double moonR = size * 0.36;
                 double moonX = x + size * 0.20;
                 double moonY = y + size * 0.14;
@@ -463,7 +463,6 @@ public class DashboardPanel extends JPanel {
                 g2.setColor(new Color(255, 255, 255, 220));
                 g2.fill(moonArea);
 
-                // Dôme de mosquée
                 int domeW = (int) (size * 0.32);
                 int domeH = (int) (size * 0.28);
                 int domeX = (int) (x + size * 0.44);
@@ -472,12 +471,10 @@ public class DashboardPanel extends JPanel {
                 g2.setColor(new Color(255, 255, 255, 190));
                 g2.fillArc(domeX, domeY, domeW, domeH * 2, 0, 180);
 
-                // Minaret fin
                 int minX = (int) (x + size * 0.72);
                 int minY = (int) (y + size * 0.36);
                 g2.fillRect(minX, minY, (int) (size * 0.06), (int) (size * 0.36));
 
-                // Flèche du minaret
                 Path2D.Float spire = new Path2D.Float();
                 spire.moveTo(minX, minY);
                 spire.lineTo(minX + size * 0.03f, minY - size * 0.08f);
@@ -513,17 +510,14 @@ public class DashboardPanel extends JPanel {
                 int x = (w - size) / 2;
                 int y = (h - size) / 2;
 
-                // Anneau externe doré
                 g2.setColor(new Color(245, 215, 110, 85));
                 g2.setStroke(new BasicStroke(4.0f));
                 g2.drawOval(x, y, size, size);
 
-                // Anneau interne fin
                 g2.setColor(new Color(245, 215, 110, 160));
                 g2.setStroke(new BasicStroke(1.5f));
                 g2.drawOval(x + 5, y + 5, size - 10, size - 10);
 
-                // Fond tamisé
                 g2.setColor(new Color(255, 255, 255, 14));
                 g2.fillOval(x + 5, y + 5, size - 10, size - 10);
 
@@ -548,9 +542,10 @@ public class DashboardPanel extends JPanel {
     private void updateClockAndWidgets() {
         LocalTime now = LocalTime.now();
 
-        clockHourMinLabel.setText(now.format(CLOCK_HM_FMT));
+        DateTimeFormatter clockFmt = configManager.isClock24h() ? CLOCK_24_FMT : CLOCK_12_FMT;
+        clockHourMinLabel.setText(now.format(clockFmt));
         clockSecondsLabel.setText(now.format(SEC_FMT));
-        clockAmPmLabel.setText(TimeCheckService.getArabicAmPm(now));
+        clockAmPmLabel.setText(TimeCheckService.getAmPmLabel(now));
 
         TimeCheckService.NextEventInfo ev = timeCheckService.getNextEvent(now);
         long remainingSec = Math.max(0, ev.remainingSeconds());
@@ -559,7 +554,7 @@ public class DashboardPanel extends JPanel {
         countdownTimeLabel.setText(String.format("%d:%02d", hours, mins));
         countdownTargetLabel.setText(ev.arabicLabel());
 
-        dateLineLabel.setText(timeCheckService.getFullArabicDateLine());
+        dateLineLabel.setText(timeCheckService.getFormattedDateLine());
     }
 
     private void initHadithList(String rawText) {
@@ -601,11 +596,9 @@ public class DashboardPanel extends JPanel {
         int w = getWidth();
         int h = getHeight();
 
-        // Fond dégradé riche
         g2.setPaint(new GradientPaint(0, 0, BG_TOP, 0, h, BG_BOTTOM));
         g2.fillRect(0, 0, w, h);
 
-        // Motif géométrique islamique en filigrane (étoiles à 8 branches / arabesque)
         drawIslamicArabesqueTrellis(g2, w, h);
 
         g2.dispose();
@@ -660,8 +653,10 @@ public class DashboardPanel extends JPanel {
             }
         }
 
-        shuruqTimeLabel.setText("الشروق " + times.getChourouq().format(TIME_SIMPLE_FMT));
-        duhaTimeLabel.setText("الضحى " + times.getDuha().format(TIME_SIMPLE_FMT));
+        String shuruqPrefix = I18n.isFrench() ? "Shuruq " : "الشروق ";
+        String duhaPrefix = I18n.isFrench() ? "Duha " : "الضحى ";
+        shuruqTimeLabel.setText(shuruqPrefix + times.getChourouq().format(TIME_SIMPLE_FMT));
+        duhaTimeLabel.setText(duhaPrefix + times.getDuha(configManager.getDuhaOffset()).format(TIME_SIMPLE_FMT));
     }
 
     public void reloadUI(ConfigManager config, DailyPrayerTimes times) {

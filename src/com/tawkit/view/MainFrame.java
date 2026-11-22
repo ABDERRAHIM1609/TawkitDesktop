@@ -5,6 +5,7 @@ import com.tawkit.controller.PrayerStateController;
 import com.tawkit.model.ConfigManager;
 import com.tawkit.model.CsvScheduleLoader;
 import com.tawkit.model.DailyPrayerTimes;
+import com.tawkit.model.I18n;
 import com.tawkit.model.TimeCheckService;
 
 import java.awt.BorderLayout;
@@ -95,8 +96,8 @@ public class MainFrame extends JFrame implements TimeCheckService.PrayerTimeList
             public void actionPerformed(ActionEvent e) {
                 int resp = JOptionPane.showConfirmDialog(
                         MainFrame.this,
-                        "Voulez-vous quitter Tawkit Desktop ?",
-                        "Quitter l'application",
+                        I18n.get("msg.exit.confirm"),
+                        I18n.get("msg.exit.title"),
                         JOptionPane.YES_NO_OPTION,
                         JOptionPane.QUESTION_MESSAGE
                 );

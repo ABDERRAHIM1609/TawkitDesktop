@@ -59,10 +59,14 @@ public class DailyPrayerTimes {
     }
 
     /**
-     * L'heure du Duha commence traditionnellement ~15 minutes après le lever du soleil (Chourouq).
+     * L'heure du Duha commence traditionnellement après le lever du soleil (Chourouq).
      */
+    public LocalTime getDuha(int offsetMinutes) {
+        return chourouq.plusMinutes(Math.max(5, offsetMinutes));
+    }
+
     public LocalTime getDuha() {
-        return chourouq.plusMinutes(15);
+        return getDuha(15);
     }
 
     public LocalTime getDohr() {

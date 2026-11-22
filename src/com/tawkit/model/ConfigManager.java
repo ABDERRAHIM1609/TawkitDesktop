@@ -10,13 +10,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 /**
- * Gère la configuration externe de l'application via tawkit_config.properties.
+ * إدارة إعدادات التطبيق وتخزينها في ملف خارجي config/tawkit_config.properties.
  * Géré par le Membre 1.
  */
 public class ConfigManager {
 
     private static final String DEFAULT_CONFIG_PATH = "config/tawkit_config.properties";
 
+    public static final String KEY_APP_LANGUAGE = "app.language";
     public static final String KEY_MOSQUE_NAME = "mosque.name";
     public static final String KEY_CITY_CSV = "city.csv";
     public static final String KEY_IQAMA_FAJR = "iqama.fajr";
@@ -31,6 +32,8 @@ public class ConfigManager {
     public static final String KEY_QURAN_VERSE = "quran.verse";
     public static final String KEY_WEATHER_TEMP = "weather.temp";
     public static final String KEY_WEATHER_MINMAX = "weather.minmax";
+    public static final String KEY_DUHA_OFFSET = "duha.offset";
+    public static final String KEY_CLOCK_24H = "clock.format24";
 
     private final File configFile;
     private final Properties properties = new Properties();
@@ -55,13 +58,15 @@ public class ConfigManager {
              InputStreamReader reader = new InputStreamReader(fis, StandardCharsets.UTF_8)) {
             properties.load(reader);
             ensureDefaults();
+            I18n.setLanguage(getAppLanguage());
         } catch (IOException e) {
-            System.err.println("[ConfigManager] Erreur lors du chargement : " + e.getMessage());
+            System.err.println("[ConfigManager] خطأ أثناء تحميل الإعدادات : " + e.getMessage());
             initDefaults();
         }
     }
 
-    private void initDefaults() {
+    public void initDefaults() {
+        properties.setProperty(KEY_APP_LANGUAGE, I18n.LANG_AR);
         properties.setProperty(KEY_MOSQUE_NAME, "مسجد النور");
         properties.setProperty(KEY_CITY_CSV, "horaires_ville.csv");
         properties.setProperty(KEY_IQAMA_FAJR, "10");
@@ -73,13 +78,17 @@ public class ConfigManager {
         properties.setProperty(KEY_VOICE_THRESHOLD, "2500");
         properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
-                "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين | قال ﷺ : أرحنا بها يا بلال");
+                "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال");
         properties.setProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");
         properties.setProperty(KEY_WEATHER_TEMP, "22°");
         properties.setProperty(KEY_WEATHER_MINMAX, "30° 22°");
+        properties.setProperty(KEY_DUHA_OFFSET, "15");
+        properties.setProperty(KEY_CLOCK_24H, "true");
+        I18n.setLanguage(I18n.LANG_AR);
     }
 
     private void ensureDefaults() {
+        if (!properties.containsKey(KEY_APP_LANGUAGE)) properties.setProperty(KEY_APP_LANGUAGE, I18n.LANG_AR);
         if (!properties.containsKey(KEY_MOSQUE_NAME)) properties.setProperty(KEY_MOSQUE_NAME, "مسجد النور");
         if (!properties.containsKey(KEY_CITY_CSV)) properties.setProperty(KEY_CITY_CSV, "horaires_ville.csv");
         if (!properties.containsKey(KEY_IQAMA_FAJR)) properties.setProperty(KEY_IQAMA_FAJR, "10");
@@ -92,13 +101,15 @@ public class ConfigManager {
         if (!properties.containsKey(KEY_HIJRI_ADJUSTMENT)) properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         if (!properties.containsKey(KEY_ANNOUNCEMENT_TEXT)) {
             properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
-                    "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين | قال ﷺ : أرحنا بها يا بلال");
+                    "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال");
         }
         if (!properties.containsKey(KEY_QURAN_VERSE)) {
             properties.setProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");
         }
         if (!properties.containsKey(KEY_WEATHER_TEMP)) properties.setProperty(KEY_WEATHER_TEMP, "22°");
         if (!properties.containsKey(KEY_WEATHER_MINMAX)) properties.setProperty(KEY_WEATHER_MINMAX, "30° 22°");
+        if (!properties.containsKey(KEY_DUHA_OFFSET)) properties.setProperty(KEY_DUHA_OFFSET, "15");
+        if (!properties.containsKey(KEY_CLOCK_24H)) properties.setProperty(KEY_CLOCK_24H, "true");
     }
 
     public synchronized void save() {
@@ -109,14 +120,22 @@ public class ConfigManager {
 
         try (FileOutputStream fos = new FileOutputStream(configFile);
              OutputStreamWriter writer = new OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
-            properties.store(writer, "Configuration Tawkit Desktop (Généré automatiquement)");
-            System.out.println("[ConfigManager] Configuration enregistrée dans " + configFile.getAbsolutePath());
+            properties.store(writer, "إعدادات برنامج توقيت سطح المكتب - Tawkit Desktop");
+            System.out.println("[ConfigManager] تم حفظ الإعدادات في : " + configFile.getAbsolutePath());
         } catch (IOException e) {
-            System.err.println("[ConfigManager] Erreur lors de la sauvegarde : " + e.getMessage());
+            System.err.println("[ConfigManager] خطأ أثناء حفظ الإعدادات : " + e.getMessage());
         }
     }
 
-    // Getters et Setters typés
+    public String getAppLanguage() {
+        return properties.getProperty(KEY_APP_LANGUAGE, I18n.LANG_AR);
+    }
+
+    public void setAppLanguage(String lang) {
+        properties.setProperty(KEY_APP_LANGUAGE, lang);
+        I18n.setLanguage(lang);
+    }
+
     public String getMosqueName() {
         return properties.getProperty(KEY_MOSQUE_NAME, "مسجد النور");
     }
@@ -218,6 +237,22 @@ public class ConfigManager {
 
     public void setWeatherMinMax(String minmax) {
         properties.setProperty(KEY_WEATHER_MINMAX, minmax);
+    }
+
+    public int getDuhaOffset() {
+        return getInt(KEY_DUHA_OFFSET, 15);
+    }
+
+    public void setDuhaOffset(int minutes) {
+        properties.setProperty(KEY_DUHA_OFFSET, String.valueOf(minutes));
+    }
+
+    public boolean isClock24h() {
+        return Boolean.parseBoolean(properties.getProperty(KEY_CLOCK_24H, "true"));
+    }
+
+    public void setClock24h(boolean is24) {
+        properties.setProperty(KEY_CLOCK_24H, String.valueOf(is24));
     }
 
     public int getInt(String key, int defaultValue) {

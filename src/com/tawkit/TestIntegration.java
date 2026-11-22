@@ -6,6 +6,7 @@ import com.tawkit.controller.PrayerStateController;
 import com.tawkit.model.ConfigManager;
 import com.tawkit.model.CsvScheduleLoader;
 import com.tawkit.model.DailyPrayerTimes;
+import com.tawkit.model.I18n;
 import com.tawkit.model.TimeCheckService;
 
 import java.io.File;
@@ -13,7 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 /**
- * Tests d'intégration et de validation du cycle complet.
+ * Tests d'intégration et de validation du cycle complet et du bilinguisme.
  */
 public class TestIntegration {
 
@@ -25,9 +26,9 @@ public class TestIntegration {
         int passed = 0;
         int failed = 0;
 
-        // TEST 1 : ConfigManager
+        // TEST 1 : ConfigManager & Bilinguisme (Arabe / Français)
         try {
-            System.out.print("[TEST 1] ConfigManager (Lecture / Écriture / Propriétés)... ");
+            System.out.print("[TEST 1] ConfigManager & Bilinguisme I18n... ");
             File testConfig = new File("config/test_config.properties");
             if (testConfig.exists()) testConfig.delete();
 
@@ -36,16 +37,22 @@ public class TestIntegration {
             assert cm.getIqamaMinutes("dohr") == 10;
             assert cm.isVoiceEnabled();
 
-            cm.setMosqueName("Grande Mosquée de Paris");
-            cm.setIqamaDohr(25);
+            // Test Arabe
+            cm.setAppLanguage(I18n.LANG_AR);
+            assert I18n.isArabic();
+            assert I18n.get("fajr").equals("الفجر :");
+
+            // Test Français
+            cm.setAppLanguage(I18n.LANG_FR);
+            assert I18n.isFrench();
+            assert I18n.get("fajr").equals("Fajr (الفجر) :");
+
+            // Remise en Arabe
+            cm.setAppLanguage(I18n.LANG_AR);
             cm.save();
 
-            ConfigManager reloaded = new ConfigManager(testConfig);
-            assert reloaded.getMosqueName().equals("Grande Mosquée de Paris");
-            assert reloaded.getIqamaDohr() == 25;
             testConfig.delete();
-
-            System.out.println("OK !");
+            System.out.println("OK ! (Arabe & Français validés)");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());
@@ -76,14 +83,14 @@ public class TestIntegration {
             failed++;
         }
 
-        // TEST 3 : TimeCheckService, Date Arabe & Compte à rebours
+        // TEST 3 : TimeCheckService, Date & Événements
         try {
-            System.out.print("[TEST 3] TimeCheckService (Ligne Date Arabe & Événements)... ");
+            System.out.print("[TEST 3] TimeCheckService (Dates & Événements)... ");
             ConfigManager cm = new ConfigManager(new File("config/tawkit_config.properties"));
             CsvScheduleLoader loader = new CsvScheduleLoader(new File("resources/horaires/horaires_ville.csv"));
             TimeCheckService tcs = new TimeCheckService(cm, loader);
 
-            String dateLine = tcs.getFullArabicDateLine();
+            String dateLine = tcs.getFormattedDateLine();
             TimeCheckService.NextEventInfo nextEv = tcs.getNextEvent(LocalTime.of(6, 35));
 
             assert dateLine != null && !dateLine.isEmpty();

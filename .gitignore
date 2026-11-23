@@ -1,0 +1,13 @@
+# Compiled class files
+bin/
+*.class
+
+# IDE configurations
+.idea/
+*.iml
+.vscode/
+*.log
+
+# Audio temp
+beautiful_adhan.ogg
+hassan2_adhan.wav

@@ -9,7 +9,8 @@ import javax.sound.sampled.TargetDataLine;
 import javax.swing.SwingUtilities;
 
 /**
- * Détection de la voix de l'Iqama via écoute microphone en arrière-plan et calcul RMS.
+ * Détection intelligente et robuste de la voix de l'Iqama via microphone.
+ * Utilise une fenêtre d'activité vocale et calcul d'énergie RMS avec repli multi-fréquences.
  * Géré par le Membre 3.
  */
 public class IqamaVoiceDetector {
@@ -22,18 +23,19 @@ public class IqamaVoiceDetector {
     private Thread captureThread;
     private TargetDataLine line;
 
-    private int threshold = 2500;
+    // Seuil de détection par défaut (calibré pour une voix normale à 1-2 mètres du micro)
+    private int threshold = 1200;
     private Runnable onIqamaDetectedCallback;
     private AudioLevelListener levelListener;
 
-    // Durée requise de dépassement continu pour confirmer l'Iqama (~2.5 secondes)
-    private static final long SUSTAINED_DURATION_MS = 2500;
+    // Score d'activité vocale requis pour confirmer l'Iqama (~1,2s de voix cumulée)
+    private static final int REQUIRED_VOICE_SCORE = 1200;
 
     public IqamaVoiceDetector() {
     }
 
     public void setThreshold(int threshold) {
-        this.threshold = threshold;
+        this.threshold = Math.max(200, threshold);
     }
 
     public int getThreshold() {
@@ -93,25 +95,41 @@ public class IqamaVoiceDetector {
     }
 
     private void captureLoop() {
-        // Format requis : 16 kHz, 16 bits, Mono, Signed, Little-Endian
-        AudioFormat format = new AudioFormat(16000.0f, 16, 1, true, false);
-        DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
+        // Recherche de la meilleure fréquence supportée (16kHz, 44.1kHz, 48kHz, 8kHz)
+        float[] sampleRates = { 16000.0f, 44100.0f, 48000.0f, 8000.0f };
+        AudioFormat selectedFormat = null;
+        DataLine.Info selectedInfo = null;
 
-        if (!AudioSystem.isLineSupported(info)) {
-            System.err.println("[IqamaVoiceDetector] Entrée microphone 16kHz 16-bit non supportée sur ce système.");
+        for (float rate : sampleRates) {
+            AudioFormat format = new AudioFormat(rate, 16, 1, true, false);
+            DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
+            if (AudioSystem.isLineSupported(info)) {
+                selectedFormat = format;
+                selectedInfo = info;
+                break;
+            }
+        }
+
+        if (selectedFormat == null || selectedInfo == null) {
+            System.err.println("[IqamaVoiceDetector] Aucun microphone 16-bit mono disponible sur ce système.");
             isListening.set(false);
             return;
         }
 
         try {
-            line = (TargetDataLine) AudioSystem.getLine(info);
-            // Tampon de 1/10 de seconde (1600 échantillons * 2 octets = 3200 octets)
-            int bufferSize = 3200;
-            line.open(format, bufferSize * 2);
+            line = (TargetDataLine) AudioSystem.getLine(selectedInfo);
+            int sampleRate = (int) selectedFormat.getSampleRate();
+            // Tampon de ~100 ms (sampleRate / 10 échantillons * 2 octets)
+            int samplesPerBuffer = sampleRate / 10;
+            int bufferSize = samplesPerBuffer * 2;
+
+            line.open(selectedFormat, bufferSize * 4);
             line.start();
+            System.out.println("[IqamaVoiceDetector] Ligne microphone ouverte à " + sampleRate + " Hz.");
 
             byte[] buffer = new byte[bufferSize];
-            long consecutiveExceededStart = -1;
+            int voiceScore = 0;
+            long lastLogTime = 0;
 
             while (isListening.get()) {
                 int bytesRead = line.read(buffer, 0, buffer.length);
@@ -119,7 +137,7 @@ public class IqamaVoiceDetector {
                     continue;
                 }
 
-                // Conversion des octets en échantillons 16 bits (Little Endian)
+                // Conversion en échantillons 16 bits signés (Little-Endian)
                 int numSamples = bytesRead / 2;
                 long sumOfSquares = 0;
 
@@ -130,7 +148,7 @@ public class IqamaVoiceDetector {
                     sumOfSquares += (long) sample * sample;
                 }
 
-                // Calcul RMS selon la formule mathématique : RMS = sqrt( (1 / N) * sum(x_i^2) )
+                // Calcul mathématique du RMS : sqrt( (1 / N) * sum(x_i^2) )
                 int rms = (int) Math.sqrt((double) sumOfSquares / numSamples);
                 boolean exceeded = (rms >= threshold);
 
@@ -140,31 +158,40 @@ public class IqamaVoiceDetector {
                     SwingUtilities.invokeLater(() -> l.onAudioLevel(rms, exceeded));
                 }
 
-                // Détection continue pendant ~2.5s
-                long now = System.currentTimeMillis();
+                // Algorithme à intégration d'activité vocale (Leaky Integrator)
+                // Résistant aux micro-pauses naturelles entre les mots de l'Iqama
                 if (exceeded) {
-                    if (consecutiveExceededStart == -1) {
-                        consecutiveExceededStart = now;
-                    } else if (now - consecutiveExceededStart >= SUSTAINED_DURATION_MS) {
-                        System.out.println("[IqamaVoiceDetector] *** IQAMA DÉTECTÉE AU MICROPHONE ! (RMS=" + rms + " pendant " + (now - consecutiveExceededStart) + "ms) ***");
-                        isListening.set(false);
-
-                        Runnable cb = onIqamaDetectedCallback;
-                        if (cb != null) {
-                            SwingUtilities.invokeLater(cb);
-                        }
-                        break;
-                    }
+                    // Accumule du score d'activité vocale (+100 par tranche de 100ms)
+                    voiceScore = Math.min(REQUIRED_VOICE_SCORE + 200, voiceScore + 100);
                 } else {
-                    // Tolérance aux micro-silences entre les phrases (200 ms)
-                    if (consecutiveExceededStart != -1 && (now - consecutiveExceededStart > 300)) {
-                        consecutiveExceededStart = -1;
+                    // Décroissance douce pendant les respirations (-35 par tranche de 100ms)
+                    voiceScore = Math.max(0, voiceScore - 35);
+                }
+
+                long now = System.currentTimeMillis();
+                if (voiceScore > 200 && now - lastLogTime > 400) {
+                    lastLogTime = now;
+                    System.out.println("[IqamaVoiceDetector] Énergie vocale détectée : RMS=" + rms + " | Score=" + voiceScore + "/" + REQUIRED_VOICE_SCORE);
+                }
+
+                // Si le score atteint la cible (~1,2s de parole continue/rythmée)
+                if (voiceScore >= REQUIRED_VOICE_SCORE) {
+                    System.out.println("=================================================================");
+                    System.out.println("[IqamaVoiceDetector] *** IQAMA DÉTECTÉE AVEC SUCCÈS ! (RMS=" + rms + ") ***");
+                    System.out.println("=================================================================");
+
+                    isListening.set(false);
+
+                    Runnable cb = onIqamaDetectedCallback;
+                    if (cb != null) {
+                        SwingUtilities.invokeLater(cb);
                     }
+                    break;
                 }
             }
 
         } catch (LineUnavailableException e) {
-            System.err.println("[IqamaVoiceDetector] Microphone inaccessible : " + e.getMessage());
+            System.err.println("[IqamaVoiceDetector] Microphone inaccessible (peut-être utilisé par une autre app) : " + e.getMessage());
         } catch (Exception e) {
             if (isListening.get()) {
                 System.err.println("[IqamaVoiceDetector] Exception boucle audio : " + e.getMessage());

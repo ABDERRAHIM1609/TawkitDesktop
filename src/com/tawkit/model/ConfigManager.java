@@ -75,7 +75,7 @@ public class ConfigManager {
         properties.setProperty(KEY_IQAMA_MAGHRIB, "10");
         properties.setProperty(KEY_IQAMA_ICHA, "10");
         properties.setProperty(KEY_VOICE_ENABLED, "true");
-        properties.setProperty(KEY_VOICE_THRESHOLD, "2500");
+        properties.setProperty(KEY_VOICE_THRESHOLD, "1200");
         properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
                 "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال");

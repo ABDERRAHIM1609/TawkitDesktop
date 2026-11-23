@@ -106,4 +106,12 @@ public class AdhanAudioPlayer {
     public synchronized boolean isPlaying() {
         return isPlaying && currentClip != null && currentClip.isRunning();
     }
+
+    public synchronized long getMicrosecondPosition() {
+        return (currentClip != null) ? currentClip.getMicrosecondPosition() : 0;
+    }
+
+    public synchronized long getMicrosecondLength() {
+        return (currentClip != null) ? currentClip.getMicrosecondLength() : 0;
+    }
 }

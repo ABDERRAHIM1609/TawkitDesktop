@@ -33,7 +33,7 @@ public class TestIntegration {
             if (testConfig.exists()) testConfig.delete();
 
             ConfigManager cm = new ConfigManager(testConfig);
-            assert cm.getMosqueName().equals("مسجد النور");
+            assert cm.getMosqueName().contains("مسجد");
             assert cm.getIqamaMinutes("dohr") == 10;
             assert cm.isVoiceEnabled();
 

@@ -42,9 +42,13 @@ public class I18n {
         put("announcements.section", "شريط الأحاديث والإعلانات (أسفل الشاشة)", "Bandeau d'annonces & Hadiths (Bas)");
         put("announcements", "نص الإعلانات والأحاديث (افصل بينها بـ '|') :", "Textes d'annonces & hadiths (séparateur '|') :");
         put("announcements.quick", "إضافة سريعة :", "Ajout rapide :");
+        put("announcements.hizb", "+ الحزب الراتب", "+ Hizb Rateb");
+        put("announcements.jumuaa", "+ صلاة الجمعة", "+ Prière Vendredi");
         put("announcements.lesson", "+ درس ديني", "+ Cours religieux");
         put("announcements.janaza", "+ صلاة جنازة", "+ Prière funéraire");
         put("announcements.donation", "+ حملة تبرع", "+ Collecte de dons");
+        put("morocco.title", "المملكة المغربية", "Royaume du Maroc");
+        put("morocco.habous", "وزارة الأوقاف والشؤون الإسلامية", "Ministère des Habous et des Affaires Islamiques");
         put("weather.title", "حالة الطقس ودرجات الحرارة", "Météo et Températures");
         put("weather.current", "الحالية :", "Actuelle :");
         put("weather.minmax", "الصغرى / الكبرى :", "Min / Max :");

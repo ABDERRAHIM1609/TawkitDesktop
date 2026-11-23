@@ -114,11 +114,14 @@ public class DashboardPanel extends JPanel {
         menuAndFlagRow.setOpaque(false);
 
         JButton menuButton = createHamburgerButton();
-        JPanel flagBadge = createPalestineFlagBadge();
+        JPanel moroccoFlag = createMoroccoFlagBadge();
+        JPanel palestineFlag = createPalestineFlagBadge();
 
         menuAndFlagRow.add(menuButton);
-        menuAndFlagRow.add(Box.createHorizontalStrut(10));
-        menuAndFlagRow.add(flagBadge);
+        menuAndFlagRow.add(Box.createHorizontalStrut(8));
+        menuAndFlagRow.add(moroccoFlag);
+        menuAndFlagRow.add(Box.createHorizontalStrut(6));
+        menuAndFlagRow.add(palestineFlag);
 
         JPanel weatherRow = new JPanel();
         weatherRow.setLayout(new BoxLayout(weatherRow, BoxLayout.X_AXIS));
@@ -343,6 +346,67 @@ public class DashboardPanel extends JPanel {
             if (onMenuClick != null) onMenuClick.run();
         });
         return btn;
+    }
+
+    private JPanel createMoroccoFlagBadge() {
+        return new JPanel() {
+            {
+                setPreferredSize(new Dimension(28, 18));
+                setMaximumSize(new Dimension(28, 18));
+                setOpaque(false);
+                setToolTipText("المملكة المغربية • Royaume du Maroc");
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                int w = getWidth();
+                int h = getHeight();
+
+                // Fond rouge officiel du drapeau marocain (#C1272D)
+                g2.setColor(new Color(193, 39, 45));
+                g2.fillRoundRect(0, 0, w, h, 3, 3);
+
+                // Bordure fine
+                g2.setColor(new Color(255, 255, 255, 60));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, 3, 3);
+
+                // Étoile verte à cinq branches (الخاتم السليماني)
+                float cx = w / 2.0f;
+                float cy = h / 2.0f;
+                float rOuter = Math.min(w, h) * 0.40f;
+                float rInner = rOuter * 0.382f;
+
+                Path2D.Float star = new Path2D.Float();
+                for (int i = 0; i < 10; i++) {
+                    double angle = -Math.PI / 2.0 + i * Math.PI / 5.0;
+                    float r = (i % 2 == 0) ? rOuter : rInner;
+                    float x = (float) (cx + r * Math.cos(angle));
+                    float y = (float) (cy + r * Math.sin(angle));
+                    if (i == 0) star.moveTo(x, y);
+                    else star.lineTo(x, y);
+                }
+                star.closePath();
+
+                g2.setColor(new Color(0, 98, 51));
+                g2.fill(star);
+
+                // Lignes fines du pentagramme
+                g2.setStroke(new BasicStroke(0.9f));
+                g2.setColor(new Color(15, 130, 60));
+                for (int i = 0; i < 5; i++) {
+                    double a1 = -Math.PI / 2.0 + i * 2.0 * Math.PI / 5.0;
+                    double a2 = -Math.PI / 2.0 + ((i + 2) % 5) * 2.0 * Math.PI / 5.0;
+                    g2.drawLine((int) (cx + rOuter * Math.cos(a1)), (int) (cy + rOuter * Math.sin(a1)),
+                            (int) (cx + rOuter * Math.cos(a2)), (int) (cy + rOuter * Math.sin(a2)));
+                }
+
+                g2.dispose();
+            }
+        };
     }
 
     private JPanel createPalestineFlagBadge() {

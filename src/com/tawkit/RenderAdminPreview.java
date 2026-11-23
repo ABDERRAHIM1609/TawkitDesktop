@@ -19,13 +19,14 @@ public class RenderAdminPreview {
         cm.setAppLanguage(I18n.LANG_AR);
         I18n.setLanguage(I18n.LANG_AR);
 
-        CsvScheduleLoader loader = new CsvScheduleLoader(new File("resources/horaires/horaires_ville.csv"));
+        File csvFile = new File("resources/horaires", cm.getCityCsv());
+        CsvScheduleLoader loader = new CsvScheduleLoader(csvFile);
         TimeCheckService tcs = new TimeCheckService(cm, loader);
 
         int w = 880;
         int h = 720;
 
-        // 1. Rendu Tab 1
+        // 1. Rendu Tab 1 (Mosquée & Annonces au Maroc)
         AdminDialog dialog1 = new AdminDialog(null, cm, loader, tcs, null);
         dialog1.setSize(w, h);
         dialog1.setLocationRelativeTo(null);
@@ -42,15 +43,14 @@ public class RenderAdminPreview {
         System.out.println("Tab 1 saved to " + out1.getAbsolutePath());
         dialog1.dispose();
 
-        // 2. Rendu Tab 4 (Audio & Micro)
+        // 2. Rendu Tab 2 (Villes du Maroc & Horaires)
         AdminDialog dialog2 = new AdminDialog(null, cm, loader, tcs, null);
         dialog2.setSize(w, h);
         dialog2.setLocationRelativeTo(null);
 
-        // Find JTabbedPane and switch to index 3 (Audio)
         for (Component comp : dialog2.getContentPane().getComponents()) {
             if (comp instanceof JTabbedPane) {
-                ((JTabbedPane) comp).setSelectedIndex(3);
+                ((JTabbedPane) comp).setSelectedIndex(1);
                 break;
             }
         }
@@ -62,9 +62,9 @@ public class RenderAdminPreview {
         dialog2.paintAll(g2);
         g2.dispose();
 
-        File out2 = new File("preview_admin_audio.png");
+        File out2 = new File("preview_admin_schedule_morocco.png");
         ImageIO.write(img2, "png", out2);
-        System.out.println("Tab 4 saved to " + out2.getAbsolutePath());
+        System.out.println("Tab 2 saved to " + out2.getAbsolutePath());
         dialog2.dispose();
 
         System.exit(0);

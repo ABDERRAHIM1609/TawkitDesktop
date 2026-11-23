@@ -31,11 +31,13 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
@@ -217,16 +219,19 @@ public class AdminDialog extends JDialog {
         titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
         titleBox.setOpaque(false);
 
-        JLabel mainTitle = new JLabel(I18n.get("admin.title"));
+        JLabel mainTitle = new JLabel("🕌 " + I18n.get("admin.title"));
         mainTitle.setFont(new Font("Traditional Arabic", Font.BOLD, 22));
         if (mainTitle.getFont().getName().equalsIgnoreCase("Dialog")) {
             mainTitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
         }
         mainTitle.setForeground(COLOR_AMBER);
 
-        JLabel subTitle = new JLabel(I18n.get("admin.subtitle"));
+        String moroccoSubtitle = I18n.isFrench()
+                ? "Royaume du Maroc • Ministère des Habous et des Affaires Islamiques"
+                : "المملكة المغربية  •  وزارة الأوقاف والشؤون الإسلامية";
+        JLabel subTitle = new JLabel(moroccoSubtitle + "  —  " + I18n.get("admin.subtitle"));
         subTitle.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        subTitle.setForeground(new Color(230, 215, 190));
+        subTitle.setForeground(new Color(235, 220, 195));
 
         titleBox.add(mainTitle);
         titleBox.add(Box.createVerticalStrut(2));
@@ -386,17 +391,23 @@ public class AdminDialog extends JDialog {
         JPanel cardAnnounce = createCardPanel(I18n.get("announcements.section"));
         cardAnnounce.setLayout(new BorderLayout(8, 8));
 
-        JPanel quickBar = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 4));
+        JPanel quickBar = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
         quickBar.setOpaque(false);
         quickBar.add(new JLabel(I18n.get("announcements.quick")));
 
+        JButton btnHizb = createMiniButton(I18n.get("announcements.hizb"));
+        btnHizb.addActionListener(e -> appendAnnouncement("قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية)"));
+        JButton btnJumuaa = createMiniButton(I18n.get("announcements.jumuaa"));
+        btnJumuaa.addActionListener(e -> appendAnnouncement("خطبة وصلاة الجمعة تبدأ على الساعة 13:00 برحاب المسجد"));
         JButton btnLesson = createMiniButton(I18n.get("announcements.lesson"));
-        btnLesson.addActionListener(e -> appendAnnouncement("درس ديني بعد صلاة المغرب لفضيلة الشيخ"));
+        btnLesson.addActionListener(e -> appendAnnouncement("درس في الفقه والحديث الشريف وفق المذهب المالكي بعد صلاة المغرب"));
         JButton btnJanaza = createMiniButton(I18n.get("announcements.janaza"));
         btnJanaza.addActionListener(e -> appendAnnouncement("صلاة الجنازة بعد صلاة الظهر مباشرة"));
         JButton btnDon = createMiniButton(I18n.get("announcements.donation"));
         btnDon.addActionListener(e -> appendAnnouncement("حملة تبرعات لصالح صيانة مرافق المسجد"));
 
+        quickBar.add(btnHizb);
+        quickBar.add(btnJumuaa);
         quickBar.add(btnLesson);
         quickBar.add(btnJanaza);
         quickBar.add(btnDon);
@@ -438,6 +449,16 @@ public class AdminDialog extends JDialog {
         topCsv.setOpaque(false);
         topCsv.add(new JLabel(I18n.get("city.csv")));
         csvFilesCombo = new JComboBox<>(scanAvailableCsvFiles());
+        csvFilesCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof String fn) {
+                    lbl.setText(getMoroccanCityLabel(fn));
+                }
+                return lbl;
+            }
+        });
         csvFilesCombo.setSelectedItem(configManager.getCityCsv());
         csvFilesCombo.setFont(new Font("Segoe UI", Font.BOLD, 13));
         csvFilesCombo.addActionListener(e -> refreshSchedulePreviewGrid());
@@ -588,19 +609,53 @@ public class AdminDialog extends JDialog {
         todayScheduleGrid.repaint();
     }
 
+    public static String getMoroccanCityLabel(String fn) {
+        if (fn == null) return "";
+        return switch (fn.toLowerCase()) {
+            case "horaires_casablanca.csv" -> I18n.isFrench() ? "Casablanca (الدار البيضاء)" : "الدار البيضاء (Casablanca)";
+            case "horaires_rabat.csv" -> I18n.isFrench() ? "Rabat - Capitale (الرباط)" : "الرباط - العاصمة (Rabat)";
+            case "horaires_fes.csv" -> I18n.isFrench() ? "Fès (فاس)" : "فاس (Fès)";
+            case "horaires_marrakech.csv" -> I18n.isFrench() ? "Marrakech (مراكش)" : "مراكش (Marrakech)";
+            case "horaires_tanger.csv" -> I18n.isFrench() ? "Tanger (طنجة)" : "طنجة (Tanger)";
+            case "horaires_agadir.csv" -> I18n.isFrench() ? "Agadir (أكادير)" : "أكادير (Agadir)";
+            case "horaires_oujda.csv" -> I18n.isFrench() ? "Oujda (وجدة)" : "وجدة (Oujda)";
+            case "horaires_ville.csv" -> I18n.isFrench() ? "Calendrier général (المغرب)" : "تقويم عام (المغرب)";
+            default -> fn;
+        };
+    }
+
     private String[] scanAvailableCsvFiles() {
+        String[] moroccanPriority = {
+                "horaires_casablanca.csv",
+                "horaires_rabat.csv",
+                "horaires_fes.csv",
+                "horaires_marrakech.csv",
+                "horaires_tanger.csv",
+                "horaires_agadir.csv",
+                "horaires_oujda.csv"
+        };
         List<String> list = new ArrayList<>();
         File dir = new File("resources/horaires");
+
+        for (String mCity : moroccanPriority) {
+            File f = new File(dir, mCity);
+            if (f.exists()) {
+                list.add(mCity);
+            }
+        }
+
         if (dir.exists() && dir.isDirectory()) {
             File[] files = dir.listFiles((d, name) -> name.toLowerCase().endsWith(".csv"));
             if (files != null) {
                 for (File f : files) {
-                    list.add(f.getName());
+                    if (!list.contains(f.getName())) {
+                        list.add(f.getName());
+                    }
                 }
             }
         }
         if (list.isEmpty()) {
-            list.add("horaires_ville.csv");
+            list.add("horaires_casablanca.csv");
         }
         return list.toArray(new String[0]);
     }

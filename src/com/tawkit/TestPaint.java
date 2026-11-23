@@ -6,15 +6,16 @@ import com.tawkit.model.TimeCheckService;
 import com.tawkit.view.DashboardPanel;
 
 import javax.imageio.ImageIO;
-import javax.swing.*;
-import java.awt.*;
+import javax.swing.JFrame;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 
 public class TestPaint {
     public static void main(String[] args) throws Exception {
         ConfigManager cm = new ConfigManager(new File("config/tawkit_config.properties"));
-        CsvScheduleLoader loader = new CsvScheduleLoader(new File("resources/horaires/horaires_ville.csv"));
+        File csvFile = new File("resources/horaires", cm.getCityCsv());
+        CsvScheduleLoader loader = new CsvScheduleLoader(csvFile);
         TimeCheckService tcs = new TimeCheckService(cm, loader);
 
         int w = 1920;
@@ -40,6 +41,7 @@ public class TestPaint {
 
         File out = new File("preview_paint.png");
         ImageIO.write(img, "png", out);
-        System.out.println("Written preview_paint.png");
+        System.out.println("Written preview_paint.png with Moroccan configuration!");
+        System.exit(0);
     }
 }

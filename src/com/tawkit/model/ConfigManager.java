@@ -67,8 +67,8 @@ public class ConfigManager {
 
     public void initDefaults() {
         properties.setProperty(KEY_APP_LANGUAGE, I18n.LANG_AR);
-        properties.setProperty(KEY_MOSQUE_NAME, "مسجد النور");
-        properties.setProperty(KEY_CITY_CSV, "horaires_ville.csv");
+        properties.setProperty(KEY_MOSQUE_NAME, "مسجد الحسن الثاني - الدار البيضاء");
+        properties.setProperty(KEY_CITY_CSV, "horaires_casablanca.csv");
         properties.setProperty(KEY_IQAMA_FAJR, "10");
         properties.setProperty(KEY_IQAMA_DOHR, "10");
         properties.setProperty(KEY_IQAMA_ASR, "10");
@@ -78,10 +78,10 @@ public class ConfigManager {
         properties.setProperty(KEY_VOICE_THRESHOLD, "1200");
         properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
-                "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال");
+                "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم");
         properties.setProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");
-        properties.setProperty(KEY_WEATHER_TEMP, "22°");
-        properties.setProperty(KEY_WEATHER_MINMAX, "30° 22°");
+        properties.setProperty(KEY_WEATHER_TEMP, "21°");
+        properties.setProperty(KEY_WEATHER_MINMAX, "24° 17°");
         properties.setProperty(KEY_DUHA_OFFSET, "15");
         properties.setProperty(KEY_CLOCK_24H, "true");
         I18n.setLanguage(I18n.LANG_AR);
@@ -89,19 +89,19 @@ public class ConfigManager {
 
     private void ensureDefaults() {
         if (!properties.containsKey(KEY_APP_LANGUAGE)) properties.setProperty(KEY_APP_LANGUAGE, I18n.LANG_AR);
-        if (!properties.containsKey(KEY_MOSQUE_NAME)) properties.setProperty(KEY_MOSQUE_NAME, "مسجد النور");
-        if (!properties.containsKey(KEY_CITY_CSV)) properties.setProperty(KEY_CITY_CSV, "horaires_ville.csv");
+        if (!properties.containsKey(KEY_MOSQUE_NAME)) properties.setProperty(KEY_MOSQUE_NAME, "مسجد الحسن الثاني - الدار البيضاء");
+        if (!properties.containsKey(KEY_CITY_CSV)) properties.setProperty(KEY_CITY_CSV, "horaires_casablanca.csv");
         if (!properties.containsKey(KEY_IQAMA_FAJR)) properties.setProperty(KEY_IQAMA_FAJR, "10");
         if (!properties.containsKey(KEY_IQAMA_DOHR)) properties.setProperty(KEY_IQAMA_DOHR, "10");
         if (!properties.containsKey(KEY_IQAMA_ASR)) properties.setProperty(KEY_IQAMA_ASR, "10");
         if (!properties.containsKey(KEY_IQAMA_MAGHRIB)) properties.setProperty(KEY_IQAMA_MAGHRIB, "10");
         if (!properties.containsKey(KEY_IQAMA_ICHA)) properties.setProperty(KEY_IQAMA_ICHA, "10");
         if (!properties.containsKey(KEY_VOICE_ENABLED)) properties.setProperty(KEY_VOICE_ENABLED, "true");
-        if (!properties.containsKey(KEY_VOICE_THRESHOLD)) properties.setProperty(KEY_VOICE_THRESHOLD, "2500");
+        if (!properties.containsKey(KEY_VOICE_THRESHOLD)) properties.setProperty(KEY_VOICE_THRESHOLD, "1200");
         if (!properties.containsKey(KEY_HIJRI_ADJUSTMENT)) properties.setProperty(KEY_HIJRI_ADJUSTMENT, "0");
         if (!properties.containsKey(KEY_ANNOUNCEMENT_TEXT)) {
             properties.setProperty(KEY_ANNOUNCEMENT_TEXT,
-                    "قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال");
+                    "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم");
         }
         if (!properties.containsKey(KEY_QURAN_VERSE)) {
             properties.setProperty(KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾");

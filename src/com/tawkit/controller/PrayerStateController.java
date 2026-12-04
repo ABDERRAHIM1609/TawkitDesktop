@@ -4,21 +4,23 @@ import com.tawkit.model.ConfigManager;
 import com.tawkit.view.BlackScreenPanel;
 import com.tawkit.view.MainFrame;
 
-import java.util.concurrent.atomic.AtomicInteger;
-import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 /**
- * Chef d'orchestre de la machine à états de l'application Tawkit :
- * DASHBOARD -> ADHAN_PLAYING -> BLACK_SCREEN (Attente Iqama) -> DASHBOARD.
- * Géré par le Membre 3.
+ * Le "chef d'orchestre" de l'application : il gère les 3 états (la machine à états).
+ *
+ *   DASHBOARD  --(heure de prière)-->  ADHAN_PLAYING  --(fin de l'Adhan)-->  BLACK_SCREEN
+ *       ^                                                                        |
+ *       +------------(voix détectée au micro, fin du minuteur, ou bouton)--------+
+ *
+ * Toutes les méthodes sont appelées par le thread de l'écran (Swing) : pas de synchronisation nécessaire.
  */
 public class PrayerStateController {
 
     public enum AppState {
-        DASHBOARD,
-        ADHAN_PLAYING,
-        BLACK_SCREEN
+        DASHBOARD,       // l'écran principal avec les horaires
+        ADHAN_PLAYING,   // l'Adhan est en cours de lecture
+        BLACK_SCREEN     // écran sombre : on attend l'Iqama
     }
 
     private AppState currentState = AppState.DASHBOARD;
@@ -28,8 +30,8 @@ public class PrayerStateController {
     private final AdhanAudioPlayer audioPlayer;
     private final IqamaVoiceDetector voiceDetector;
 
-    private Timer iqamaCountdownTimer;
-    private final AtomicInteger remainingSeconds = new AtomicInteger(0);
+    private Timer iqamaCountdownTimer;      // le minuteur qui compte chaque seconde
+    private int remainingSeconds = 0;       // secondes restantes avant la fin de l'attente
     private String currentPrayerName = "Dohr";
 
     public PrayerStateController(MainFrame mainFrame, ConfigManager configManager,
@@ -38,139 +40,89 @@ public class PrayerStateController {
         this.configManager = configManager;
         this.audioPlayer = audioPlayer;
         this.voiceDetector = voiceDetector;
-
-        // Branchement du déclenchement manuel sur l'écran d'attente (Bouton / Touche Espace)
-        this.mainFrame.getBlackScreenPanel().setOnManualIqamaTrigger(this::triggerIqamaDetected);
     }
 
-    public synchronized AppState getCurrentState() {
+    public AppState getCurrentState() {
         return currentState;
     }
 
     /**
-     * DÉCLENCHEMENT DE L'ÉTAT ADHAN (ADHAN_PLAYING).
-     * Appelé par Membre 1 (TimeCheckService) dès que l'horloge atteint l'heure exacte d'une prière.
+     * ÉTAT 2 : lance l'Adhan.
+     * Appelée par TimeCheckService quand l'horloge atteint l'heure d'une prière.
      */
-    public synchronized void startAdhanSequence(String prayerName) {
+    public void startAdhanSequence(String prayerName) {
         if (currentState != AppState.DASHBOARD) {
-            System.out.println("[PrayerStateController] Séquence ignorée : état actuel = " + currentState);
-            return;
+            return; // une séquence est déjà en cours
         }
 
-        this.currentPrayerName = (prayerName != null) ? prayerName : "Dohr";
-        this.currentState = AppState.ADHAN_PLAYING;
-        System.out.println("[PrayerStateController] >>> ÉTAT 2 : ADHAN_PLAYING pour " + currentPrayerName);
+        currentPrayerName = (prayerName != null) ? prayerName : "Dohr";
+        currentState = AppState.ADHAN_PLAYING;
+        System.out.println("[PrayerStateController] ADHAN_PLAYING pour " + currentPrayerName);
 
-        // Lance la lecture audio de l'Adhan
-        audioPlayer.playAdhan(() -> {
-            // Callback exécuté dès que l'audio de l'Adhan se termine
-            SwingUtilities.invokeLater(this::transitionToBlackScreen);
-        });
+        // Quand l'Adhan sera fini, on passera à l'écran noir
+        audioPlayer.playAdhan(() -> transitionToBlackScreen());
     }
 
     /**
-     * DÉCLENCHEMENT DE L'ÉTAT ATTENTE IQAMA (BLACK_SCREEN).
-     * Dès que le son de l'Adhan se termine.
+     * ÉTAT 3 : écran noir pendant l'attente de l'Iqama.
      */
-    private synchronized void transitionToBlackScreen() {
+    private void transitionToBlackScreen() {
         if (currentState != AppState.ADHAN_PLAYING) {
             return;
         }
-
         currentState = AppState.BLACK_SCREEN;
-        System.out.println("[PrayerStateController] >>> ÉTAT 3 : BLACK_SCREEN (Attente Iqama)");
+        System.out.println("[PrayerStateController] BLACK_SCREEN (attente de l'Iqama)");
 
-        // 1. Configure et bascule sur l'écran d'attente (Appel Membre 3 -> Membre 2)
-        int minutes = configManager.getIqamaMinutes(currentPrayerName);
-        int totalSecs = minutes * 60;
-        remainingSeconds.set(totalSecs);
-
+        // 1. Préparer et afficher l'écran noir
+        remainingSeconds = configManager.getIqamaMinutes(currentPrayerName) * 60;
         boolean micEnabled = configManager.isVoiceEnabled();
 
-        mainFrame.getBlackScreenPanel().setPrayerName(currentPrayerName);
-        mainFrame.getBlackScreenPanel().setTotalIqamaSeconds(totalSecs);
-        mainFrame.getBlackScreenPanel().updateCountdown(totalSecs, micEnabled);
+        BlackScreenPanel ecranNoir = mainFrame.getBlackScreenPanel();
+        ecranNoir.setPrayerName(currentPrayerName);
+        ecranNoir.setTotalIqamaSeconds(remainingSeconds);
+        ecranNoir.updateCountdown(remainingSeconds, micEnabled);
         mainFrame.showBlackScreen();
 
-        // 2. Démarre le minuteur de compte à rebours
-        if (iqamaCountdownTimer != null && iqamaCountdownTimer.isRunning()) {
-            iqamaCountdownTimer.stop();
-        }
-
+        // 2. Lancer le minuteur : une fois par seconde, on diminue le temps restant
         iqamaCountdownTimer = new Timer(1000, e -> onCountdownTick());
         iqamaCountdownTimer.start();
 
-        // 3. Activation du microphone en arrière-plan
+        // 3. Écouter le microphone ; si on entend l'Iqama, on retourne au tableau de bord
         if (micEnabled) {
             voiceDetector.setThreshold(configManager.getVoiceThreshold());
-            voiceDetector.startListening(() -> {
-                System.out.println("[PrayerStateController] Condition A (Prioritaire) : Iqama confirmée au microphone !");
-                finishIqamaWaiting("Détection vocale Microphone");
-            });
+            voiceDetector.startListening(() -> finishIqamaWaiting());
         }
     }
 
+    /**
+     * Appelée chaque seconde pendant l'attente.
+     */
     private void onCountdownTick() {
-        int secondsLeft = remainingSeconds.decrementAndGet();
-        boolean micEnabled = configManager.isVoiceEnabled() && voiceDetector.isListening();
+        remainingSeconds--;
+        boolean micActive = configManager.isVoiceEnabled() && voiceDetector.isListening();
+        mainFrame.getBlackScreenPanel().updateCountdown(remainingSeconds, micActive);
 
-        mainFrame.getBlackScreenPanel().updateCountdown(secondsLeft, micEnabled);
-
-        if (secondsLeft <= 0) {
-            System.out.println("[PrayerStateController] Condition B (Secours) : Minuteur Iqama écoulé (00:00).");
-            finishIqamaWaiting("Fin Minuteur (00:00)");
+        if (remainingSeconds <= 0) {
+            finishIqamaWaiting(); // le temps est écoulé sans avoir entendu l'Iqama
         }
     }
 
     /**
-     * Déclenchement manuel ou test immédiat de l'Iqama (Touche Espace ou bouton).
+     * RETOUR AU TABLEAU DE BORD.
+     * Appelée dans 3 cas : voix détectée au micro, minuteur à 00:00, ou clic sur le bouton / touche Espace.
      */
-    public synchronized void triggerIqamaDetected() {
-        finishIqamaWaiting("Déclenchement manuel (Espace / Bouton Iqama)");
-    }
-
-    /**
-     * RETOUR À L'ÉTAT INITIAL (DASHBOARD).
-     * Déclenché soit par détection micro (Condition A), soit par fin du minuteur (Condition B),
-     * soit par déclenchement manuel.
-     */
-    public synchronized void finishIqamaWaiting(String reason) {
+    public void finishIqamaWaiting() {
         if (currentState != AppState.BLACK_SCREEN) {
             return;
         }
+        System.out.println("[PrayerStateController] Retour au DASHBOARD");
 
-        System.out.println("[PrayerStateController] >>> RETOUR ÉTAT INITIAL (DASHBOARD) - Raison : " + reason);
-
-        // Arrêt immédiat du minuteur
         if (iqamaCountdownTimer != null) {
             iqamaCountdownTimer.stop();
             iqamaCountdownTimer = null;
         }
-
-        // Coupure du micro
         voiceDetector.stopListening();
-
-        // Arrêt de toute lecture sonore
         audioPlayer.stop();
-
-        // Retour instantané au DASHBOARD (Appel Membre 3 -> Membre 2)
-        currentState = AppState.DASHBOARD;
-        mainFrame.showDashboard();
-    }
-
-    /**
-     * Annule manuellement toute séquence en cours et retourne au tableau de bord.
-     */
-    public synchronized void cancelSequence() {
-        if (currentState == AppState.DASHBOARD) return;
-
-        System.out.println("[PrayerStateController] Annulation manuelle de la séquence en cours.");
-        if (iqamaCountdownTimer != null) {
-            iqamaCountdownTimer.stop();
-            iqamaCountdownTimer = null;
-        }
-        audioPlayer.stop();
-        voiceDetector.stopListening();
 
         currentState = AppState.DASHBOARD;
         mainFrame.showDashboard();

@@ -1,13 +1,11 @@
 package com.tawkit.view;
 
 import com.tawkit.model.DailyPrayerTimes;
-import com.tawkit.model.I18n;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -18,38 +16,30 @@ import java.time.format.DateTimeFormatter;
 import javax.swing.JPanel;
 
 /**
- * Carte de prière en forme d'arche / dôme islamique (Mihrab)
- * conforme à la charte visuelle de l'écran de mosquée et bilingue.
- * Géré par le Membre 2.
+ * Une carte de prière en forme d'arche (mihrab) : elle affiche
+ * le temps d'Iqama en haut, le nom de la prière au milieu et l'heure en bas.
+ * La carte de la prochaine prière est mise en valeur par un contour doré.
  */
 public class PrayerCardPanel extends JPanel {
 
-    private final String prayerName;
-    private final String arabicName;
+    private final String prayerName;   // ex : "Dohr"
+    private final String arabicName;   // ex : "الظهر"
     private LocalTime prayerTime;
-    private int iqamaMinutes = 10;
+    private int iqamaMinutes;
     private boolean isHighlighted = false;
 
-    // Palette Rouge Impérial & Or Islamique
-    private static final Color BG_ARCH_NORMAL_TOP = new Color(90, 8, 18, 140);
-    private static final Color BG_ARCH_NORMAL_BOTTOM = new Color(55, 4, 10, 160);
-    private static final Color BORDER_ARCH_NORMAL = new Color(170, 35, 45, 110);
+    // Couleurs d'une carte normale
+    private static final Color FOND_HAUT = new Color(90, 8, 18, 140);
+    private static final Color FOND_BAS = new Color(55, 4, 10, 160);
+    private static final Color CONTOUR = new Color(170, 35, 45, 110);
 
-    private static final Color BG_ARCH_HIGHLIGHT_TOP = new Color(135, 16, 28, 220);
-    private static final Color BG_ARCH_HIGHLIGHT_BOTTOM = new Color(80, 8, 16, 230);
-    private static final Color BORDER_ARCH_HIGHLIGHT = new Color(245, 215, 95); // Or royal
-    private static final Color GLOW_HIGHLIGHT = new Color(255, 220, 110, 70);
+    // Couleurs de la carte mise en valeur (prochaine prière)
+    private static final Color FOND_HAUT_VEDETTE = new Color(135, 16, 28, 220);
+    private static final Color FOND_BAS_VEDETTE = new Color(80, 8, 16, 230);
+    private static final Color CONTOUR_VEDETTE = new Color(245, 215, 95);
+    private static final Color LUEUR_VEDETTE = new Color(255, 220, 110, 70);
 
-    private static final Color COLOR_IQAMA = new Color(240, 225, 180);
-    private static final Color COLOR_ARABIC_NAME = new Color(255, 248, 235);
-    private static final Color COLOR_FRENCH_SUB = new Color(230, 205, 140);
-    private static final Color COLOR_TIME = Color.WHITE;
-
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("H:mm");
-
-    public PrayerCardPanel(String prayerName, LocalTime prayerTime) {
-        this(prayerName, prayerTime, 10);
-    }
+    private static final DateTimeFormatter FORMAT_HEURE = DateTimeFormatter.ofPattern("H:mm");
 
     public PrayerCardPanel(String prayerName, LocalTime prayerTime, int iqamaMinutes) {
         this.prayerName = prayerName;
@@ -72,119 +62,100 @@ public class PrayerCardPanel extends JPanel {
     }
 
     public void setHighlighted(boolean isNext) {
-        if (this.isHighlighted != isNext) {
-            this.isHighlighted = isNext;
+        if (isHighlighted != isNext) {
+            isHighlighted = isNext;
             repaint();
         }
-    }
-
-    public boolean isHighlighted() {
-        return isHighlighted;
-    }
-
-    public String getPrayerName() {
-        return prayerName;
-    }
-
-    public String getArabicName() {
-        return arabicName;
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g.create();
-
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
-        int width = getWidth();
-        int height = getHeight();
+        int marge = 8;
+        float x0 = marge;
+        float y0 = marge;
+        float largeur = getWidth() - 2 * marge;
+        float hauteur = getHeight() - 2 * marge;
+        float hauteurArche = hauteur * 0.36f; // la partie arrondie en haut = 36 % de la carte
+        float milieuX = x0 + largeur / 2.0f;
 
-        int margin = 8;
-        float w = width - 2 * margin;
-        float h = height - 2 * margin;
-        float x0 = margin;
-        float y0 = margin;
+        Path2D.Float arche = creerForme(x0, y0, largeur, hauteur, hauteurArche);
+        dessinerFond(g2, arche, y0, hauteur);
 
-        float archHeight = h * 0.36f;
-        float apexX = x0 + w / 2.0f;
-        float apexY = y0;
-        float shoulderY = y0 + archHeight;
-        float cornerR = 20f;
+        // 1. Temps d'Iqama au sommet (ex : 10')
+        g2.setFont(Polices.texte(Font.BOLD, 22));
+        g2.setColor(isHighlighted ? new Color(255, 235, 140) : new Color(240, 225, 180));
+        PanneauDessin.ecrireCentre(g2, iqamaMinutes + "'", milieuX, y0 + 38);
 
-        Path2D.Float mihrabPath = new Path2D.Float();
-        mihrabPath.moveTo(apexX, apexY);
-        mihrabPath.curveTo(apexX + w * 0.28f, y0 + archHeight * 0.12f,
-                x0 + w, y0 + archHeight * 0.52f,
-                x0 + w, shoulderY);
-        mihrabPath.lineTo(x0 + w, y0 + h - cornerR);
-        mihrabPath.quadTo(x0 + w, y0 + h, x0 + w - cornerR, y0 + h);
-        mihrabPath.lineTo(x0 + cornerR, y0 + h);
-        mihrabPath.quadTo(x0, y0 + h, x0, y0 + h - cornerR);
-        mihrabPath.lineTo(x0, shoulderY);
-        mihrabPath.curveTo(x0, y0 + archHeight * 0.52f,
-                apexX - w * 0.28f, y0 + archHeight * 0.12f,
-                apexX, apexY);
-        mihrabPath.closePath();
+        // 2. Nom arabe au milieu de l'arche, avec le nom latin dessous
+        float yNom = y0 + hauteurArche + 8;
+        g2.setFont(Polices.arabe(Font.BOLD, 33));
+        g2.setColor(new Color(255, 248, 235));
+        PanneauDessin.ecrireCentre(g2, arabicName, milieuX, yNom);
 
-        // Fond
-        Color topColor = isHighlighted ? BG_ARCH_HIGHLIGHT_TOP : BG_ARCH_NORMAL_TOP;
-        Color bottomColor = isHighlighted ? BG_ARCH_HIGHLIGHT_BOTTOM : BG_ARCH_NORMAL_BOTTOM;
-        g2.setPaint(new GradientPaint(0, y0, topColor, 0, y0 + h, bottomColor));
-        g2.fill(mihrabPath);
+        g2.setFont(Polices.texte(Font.BOLD, 13));
+        g2.setColor(new Color(230, 205, 140));
+        PanneauDessin.ecrireCentre(g2, prayerName.toUpperCase(), milieuX, yNom + 16);
 
-        // Bordure
-        if (isHighlighted) {
-            g2.setColor(GLOW_HIGHLIGHT);
-            g2.setStroke(new BasicStroke(8.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.draw(mihrabPath);
-
-            g2.setColor(BORDER_ARCH_HIGHLIGHT);
-            g2.setStroke(new BasicStroke(3.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.draw(mihrabPath);
-        } else {
-            g2.setColor(BORDER_ARCH_NORMAL);
-            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.draw(mihrabPath);
-        }
-
-        // 1. Décompte d'Iqama au sommet (ex: 10')
-        String iqamaText = iqamaMinutes + "'";
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 22));
-        g2.setColor(isHighlighted ? new Color(255, 235, 140) : COLOR_IQAMA);
-        FontMetrics fmIqama = g2.getFontMetrics();
-        int iqamaX = (int) (apexX - fmIqama.stringWidth(iqamaText) / 2.0f);
-        int iqamaY = (int) (y0 + 38);
-        g2.drawString(iqamaText, iqamaX, iqamaY);
-
-        // 2. Nom en Arabe au centre de l'arche
-        g2.setFont(new Font("Traditional Arabic", Font.BOLD, 33));
-        if (g2.getFont().getName().equalsIgnoreCase("Dialog")) {
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 26));
-        }
-        g2.setColor(COLOR_ARABIC_NAME);
-        FontMetrics fmArabic = g2.getFontMetrics();
-        int arabicX = (int) (apexX - fmArabic.stringWidth(arabicName) / 2.0f);
-        int arabicY = (int) (y0 + archHeight + 8);
-        g2.drawString(arabicName, arabicX, arabicY);
-
-        // Sous-titre en Français (bilinguisme élégant)
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        g2.setColor(COLOR_FRENCH_SUB);
-        FontMetrics fmFr = g2.getFontMetrics();
-        int frX = (int) (apexX - fmFr.stringWidth(prayerName.toUpperCase()) / 2.0f);
-        g2.drawString(prayerName.toUpperCase(), frX, arabicY + 16);
-
-        // 3. Horaire en grand au bas
-        String timeStr = (prayerTime != null) ? prayerTime.format(TIME_FMT) : "--:--";
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 52));
-        g2.setColor(COLOR_TIME);
-        FontMetrics fmTime = g2.getFontMetrics();
-        int timeX = (int) (apexX - fmTime.stringWidth(timeStr) / 2.0f);
-        int timeY = (int) (y0 + h - 20);
-        g2.drawString(timeStr, timeX, timeY);
+        // 3. Heure de la prière en grand, en bas
+        String heure = (prayerTime != null) ? prayerTime.format(FORMAT_HEURE) : "--:--";
+        g2.setFont(Polices.texte(Font.BOLD, 52));
+        g2.setColor(Color.WHITE);
+        PanneauDessin.ecrireCentre(g2, heure, milieuX, y0 + hauteur - 20);
 
         g2.dispose();
+    }
+
+    /**
+     * La forme de l'arche : un haut arrondi en pointe, deux côtés droits, deux coins bas arrondis.
+     */
+    private Path2D.Float creerForme(float x0, float y0, float w, float h, float hauteurArche) {
+        float milieuX = x0 + w / 2.0f;
+        float epaulesY = y0 + hauteurArche; // là où l'arrondi rejoint les côtés droits
+        float rayonCoin = 20f;
+
+        Path2D.Float forme = new Path2D.Float();
+        forme.moveTo(milieuX, y0);                                   // sommet de l'arche
+        forme.curveTo(milieuX + w * 0.28f, y0 + hauteurArche * 0.12f,
+                x0 + w, y0 + hauteurArche * 0.52f,
+                x0 + w, epaulesY);                                   // courbe côté droit
+        forme.lineTo(x0 + w, y0 + h - rayonCoin);                    // côté droit
+        forme.quadTo(x0 + w, y0 + h, x0 + w - rayonCoin, y0 + h);    // coin bas droit
+        forme.lineTo(x0 + rayonCoin, y0 + h);                        // bas
+        forme.quadTo(x0, y0 + h, x0, y0 + h - rayonCoin);            // coin bas gauche
+        forme.lineTo(x0, epaulesY);                                  // côté gauche
+        forme.curveTo(x0, y0 + hauteurArche * 0.52f,
+                milieuX - w * 0.28f, y0 + hauteurArche * 0.12f,
+                milieuX, y0);                                        // courbe côté gauche
+        forme.closePath();
+        return forme;
+    }
+
+    /**
+     * Remplit l'arche (dégradé) et trace son contour (doré avec lueur si mise en valeur).
+     */
+    private void dessinerFond(Graphics2D g2, Path2D.Float arche, float y0, float hauteur) {
+        Color haut = isHighlighted ? FOND_HAUT_VEDETTE : FOND_HAUT;
+        Color bas = isHighlighted ? FOND_BAS_VEDETTE : FOND_BAS;
+        g2.setPaint(new GradientPaint(0, y0, haut, 0, y0 + hauteur, bas));
+        g2.fill(arche);
+
+        if (isHighlighted) {
+            g2.setColor(LUEUR_VEDETTE);
+            g2.setStroke(new BasicStroke(8.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(arche);
+
+            g2.setColor(CONTOUR_VEDETTE);
+            g2.setStroke(new BasicStroke(3.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(arche);
+        } else {
+            g2.setColor(CONTOUR);
+            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(arche);
+        }
     }
 }

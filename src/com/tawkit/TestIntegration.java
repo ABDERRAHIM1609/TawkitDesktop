@@ -37,15 +37,20 @@ public class TestIntegration {
             assert cm.getIqamaMinutes("dohr") == 10;
             assert cm.isVoiceEnabled();
 
+            // Test des minuteurs d'Iqama : on change la valeur de l'Asr, les autres ne bougent pas
+            cm.setIqamaMinutes("Asr", 15);
+            assert cm.getIqamaMinutes("asr") == 15;
+            assert cm.getIqamaMinutes("Fajr") == 10;
+
             // Test Arabe
             cm.setAppLanguage(I18n.LANG_AR);
             assert I18n.isArabic();
-            assert I18n.get("fajr").equals("الفجر :");
+            assert I18n.get("btn.cancel").equals("إلغاء");
 
             // Test Français
             cm.setAppLanguage(I18n.LANG_FR);
             assert I18n.isFrench();
-            assert I18n.get("fajr").equals("Fajr (الفجر) :");
+            assert I18n.get("btn.cancel").equals("Annuler");
 
             // Remise en Arabe
             cm.setAppLanguage(I18n.LANG_AR);
@@ -96,7 +101,7 @@ public class TestIntegration {
             assert dateLine != null && !dateLine.isEmpty();
             assert nextEv != null;
 
-            System.out.println("OK ! (Date: " + dateLine + " | Événement à 06:35: " + nextEv.arabicLabel() + ")");
+            System.out.println("OK ! (Date: " + dateLine + " | Événement à 06:35: " + nextEv.label + ")");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());

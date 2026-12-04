@@ -6,6 +6,7 @@ import com.tawkit.model.DailyPrayerTimes;
 import com.tawkit.model.I18n;
 import com.tawkit.model.TimeCheckService;
 import com.tawkit.view.MainFrame;
+import com.tawkit.view.Polices;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -24,7 +25,6 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.io.File;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -35,6 +35,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -50,16 +51,18 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.Border;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
 
 /**
- * نافذة الإدارة والتحكم الشاملة والمطورة لنظام توقيت المسجد.
- * Interface d'administration moderne, intuitive et bilingue (Arabe / Français).
- * Géré par le Membre 3.
+ * La fenêtre d'administration (F12) : on y règle tous les paramètres du programme.
+ * Elle est bilingue (arabe / français) et contient 4 onglets :
+ *   1. Mosquée & annonces   2. Horaires & calendrier   3. Minuteurs d'Iqama   4. Microphone & audio
+ *
+ * Quand on clique sur "Enregistrer", les valeurs des champs sont copiées dans le ConfigManager
+ * (méthode saveAndApply), puis le tableau de bord est rafraîchi.
  */
 public class AdminDialog extends JDialog {
 
@@ -69,7 +72,7 @@ public class AdminDialog extends JDialog {
     private final TimeCheckService timeCheckService;
     private final PrayerStateController prayerStateController;
 
-    // Palette de style
+    // Couleurs
     private static final Color COLOR_CRIMSON_DARK = new Color(75, 8, 16);
     private static final Color COLOR_CRIMSON_DEEP = new Color(45, 4, 9);
     private static final Color COLOR_GOLD = new Color(212, 175, 55);
@@ -78,18 +81,43 @@ public class AdminDialog extends JDialog {
     private static final Color COLOR_BORDER = new Color(220, 224, 230);
     private static final Color COLOR_GREEN = new Color(34, 139, 34);
 
-    // Sélecteur de langue
-    private JComboBox<String> langComboBox;
+    // Pour chaque fichier d'horaires : { nom du fichier, texte si arabe, texte si français }
+    private static final String[][] VILLES = {
+        { "horaires_casablanca.csv", "الدار البيضاء (Casablanca)", "Casablanca (الدار البيضاء)" },
+        { "horaires_rabat.csv", "الرباط - العاصمة (Rabat)", "Rabat - Capitale (الرباط)" },
+        { "horaires_fes.csv", "فاس (Fès)", "Fès (فاس)" },
+        { "horaires_marrakech.csv", "مراكش (Marrakech)", "Marrakech (مراكش)" },
+        { "horaires_tanger.csv", "طنجة (Tanger)", "Tanger (طنجة)" },
+        { "horaires_agadir.csv", "أكادير (Agadir)", "Agadir (أكادير)" },
+        { "horaires_oujda.csv", "وجدة (Oujda)", "Oujda (وجدة)" },
+        { "horaires_ville.csv", "تقويم عام (المغرب)", "Calendrier général (المغرب)" },
+    };
 
-    // Onglets & Conteneurs
+    // Les 6 horaires affichés dans l'onglet 2 : { nom de la prière, nom latin affiché }
+    private static final String[][] HORAIRES_AFFICHES = {
+        { DailyPrayerTimes.FAJR, "Fajr" },
+        { DailyPrayerTimes.CHOUROUQ, "Shuruq" },
+        { DailyPrayerTimes.DOHR, "Dohr" },
+        { DailyPrayerTimes.ASR, "Asr" },
+        { DailyPrayerTimes.MAGHRIB, "Maghrib" },
+        { DailyPrayerTimes.ICHA, "Icha" },
+    };
+
+    // Annonces rapides (boutons de l'onglet 1) : { clé du texte du bouton, texte ajouté }
+    private static final String[][] ANNONCES_RAPIDES = {
+        { "announcements.hizb", "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية)" },
+        { "announcements.jumuaa", "خطبة وصلاة الجمعة تبدأ على الساعة 13:00 برحاب المسجد" },
+        { "announcements.lesson", "درس في الفقه والحديث الشريف وفق المذهب المالكي بعد صلاة المغرب" },
+        { "announcements.janaza", "صلاة الجنازة بعد صلاة الظهر مباشرة" },
+        { "announcements.donation", "حملة تبرعات لصالح صيانة مرافق المسجد" },
+    };
+
+    private JComboBox<String> langComboBox;
     private JTabbedPane tabbedPane;
 
     // Onglet 1 : Mosquée & Annonces
     private JTextField mosqueNameField;
-    private JLabel mosquePreviewLabel;
-    private JComboBox<String> quranVersePresetCombo;
     private JTextField quranVerseField;
-    private JLabel quranPreviewLabel;
     private JTextField weatherTempField;
     private JTextField weatherMinMaxField;
     private JTextArea announcementArea;
@@ -101,29 +129,22 @@ public class AdminDialog extends JDialog {
     private JSpinner duhaOffsetSpinner;
     private JLabel duhaPreviewLabel;
     private JRadioButton clock24Radio;
-    private JRadioButton clock12Radio;
 
-    // Onglet 3 : Minuteurs d'Iqama
-    private JSpinner fajrSpinner;
-    private JSpinner dohrSpinner;
-    private JSpinner asrSpinner;
-    private JSpinner maghribSpinner;
-    private JSpinner ichaSpinner;
+    // Onglet 3 : Minuteurs d'Iqama (un champ par prière, dans l'ordre de DailyPrayerTimes.MANDATORY_NAMES)
+    private JSpinner[] iqamaSpinners;
 
     // Onglet 4 : Microphone & Audio
     private AdhanAudioPlayer previewAudioPlayer;
     private JButton playAdhanPreviewButton;
     private JProgressBar adhanProgressBar;
-    private JLabel adhanTimerLabel;
     private Timer adhanProgressTimer;
 
     private JCheckBox voiceEnabledCheck;
     private JSlider thresholdSlider;
-    private JLabel thresholdValueLabel;
     private JProgressBar micLiveProgressBar;
     private JButton micTestButton;
-    private boolean isTestingMic = false;
     private IqamaVoiceDetector testVoiceDetector;
+    private Timer micLevelTimer;
 
     public AdminDialog(MainFrame parent, ConfigManager configManager,
                        CsvScheduleLoader scheduleLoader, TimeCheckService timeCheckService,
@@ -142,6 +163,7 @@ public class AdminDialog extends JDialog {
 
         buildUI();
 
+        // Quand on ferme la fenêtre avec la croix, on coupe les sons et le micro
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent e) {
@@ -150,51 +172,35 @@ public class AdminDialog extends JDialog {
         });
     }
 
-    private void stopAllAudio() {
-        stopMicTest();
-        if (previewAudioPlayer != null) {
-            previewAudioPlayer.stop();
-        }
-        if (adhanProgressTimer != null) {
-            adhanProgressTimer.stop();
-        }
-    }
-
+    /**
+     * Construit (ou reconstruit, après un changement de langue) toute la fenêtre.
+     */
     private void buildUI() {
         stopAllAudio();
         getContentPane().removeAll();
 
-        // 1. En-tête Impérial avec identité visuelle et sélecteur de langue
         add(buildHeaderBanner(), BorderLayout.NORTH);
 
-        // 2. Onglets de configuration stylisés
         tabbedPane = new JTabbedPane();
-        tabbedPane.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        tabbedPane.setFont(Polices.texte(Font.BOLD, 14));
         tabbedPane.setBackground(Color.WHITE);
-
         tabbedPane.addTab(I18n.get("tab.mosque"), buildTab1MosqueAndAnnouncements());
         tabbedPane.addTab(I18n.get("tab.schedule"), buildTab2ScheduleAndCalendar());
         tabbedPane.addTab(I18n.get("tab.iqama"), buildTab3IqamaTimers());
         tabbedPane.addTab(I18n.get("tab.audio"), buildTab4MicrophoneAndAudio());
-
         add(tabbedPane, BorderLayout.CENTER);
 
-        // 3. Barre inférieure d'actions
         add(buildBottomButtonsPanel(), BorderLayout.SOUTH);
 
-        // Application de l'orientation RTL ou LTR
-        applyOrientation(I18n.isArabic() ? ComponentOrientation.RIGHT_TO_LEFT : ComponentOrientation.LEFT_TO_RIGHT);
+        // Arabe : l'interface se lit de droite à gauche ; français : de gauche à droite
+        applyComponentOrientation(I18n.isArabic() ? ComponentOrientation.RIGHT_TO_LEFT : ComponentOrientation.LEFT_TO_RIGHT);
 
         setTitle(I18n.get("admin.title"));
         revalidate();
         repaint();
     }
 
-    private void applyOrientation(ComponentOrientation orientation) {
-        applyComponentOrientation(orientation);
-    }
-
-    // ================= EN-TÊTE SUPÉRIEUR IMPÉRIAL =================
+    // ================= En-tête (titre + choix de la langue) =================
     private JPanel buildHeaderBanner() {
         JPanel header = new JPanel(new BorderLayout(15, 10)) {
             @Override
@@ -202,57 +208,48 @@ public class AdminDialog extends JDialog {
                 super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                GradientPaint gp = new GradientPaint(0, 0, COLOR_CRIMSON_DARK, getWidth(), getHeight(), COLOR_CRIMSON_DEEP);
-                g2.setPaint(gp);
+                g2.setPaint(new GradientPaint(0, 0, COLOR_CRIMSON_DARK, getWidth(), getHeight(), COLOR_CRIMSON_DEEP));
                 g2.fillRect(0, 0, getWidth(), getHeight());
-
-                // Liseré or inférieur
-                g2.setColor(COLOR_GOLD);
+                g2.setColor(COLOR_GOLD); // petit liseré doré en bas
                 g2.fillRect(0, getHeight() - 2, getWidth(), 2);
                 g2.dispose();
             }
         };
         header.setBorder(new EmptyBorder(14, 22, 14, 22));
 
-        // Bloc Titre & Sous-titre
-        JPanel titleBox = new JPanel();
-        titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
-        titleBox.setOpaque(false);
-
+        // Titre et sous-titre
         JLabel mainTitle = new JLabel("🕌 " + I18n.get("admin.title"));
-        mainTitle.setFont(new Font("Traditional Arabic", Font.BOLD, 22));
-        if (mainTitle.getFont().getName().equalsIgnoreCase("Dialog")) {
-            mainTitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        }
+        mainTitle.setFont(Polices.arabe(Font.BOLD, 22));
         mainTitle.setForeground(COLOR_AMBER);
 
         String moroccoSubtitle = I18n.isFrench()
                 ? "Royaume du Maroc • Ministère des Habous et des Affaires Islamiques"
                 : "المملكة المغربية  •  وزارة الأوقاف والشؤون الإسلامية";
         JLabel subTitle = new JLabel(moroccoSubtitle + "  —  " + I18n.get("admin.subtitle"));
-        subTitle.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        subTitle.setFont(Polices.texte(Font.PLAIN, 13));
         subTitle.setForeground(new Color(235, 220, 195));
 
+        JPanel titleBox = new JPanel();
+        titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
+        titleBox.setOpaque(false);
         titleBox.add(mainTitle);
         titleBox.add(Box.createVerticalStrut(2));
         titleBox.add(subTitle);
 
-        // Bloc Sélecteur de langue & Statut
-        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.TRAILING, 12, 6));
-        rightBox.setOpaque(false);
-
+        // Choix de la langue
         JLabel langLabel = new JLabel(I18n.get("lang.label"));
-        langLabel.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        langLabel.setFont(Polices.texte(Font.BOLD, 13));
         langLabel.setForeground(Color.WHITE);
 
-        String[] langs = { "العربية (Arabic)", "Français (French)" };
-        langComboBox = new JComboBox<>(langs);
+        langComboBox = new JComboBox<>(new String[] { "العربية (Arabic)", "Français (French)" });
         langComboBox.setSelectedIndex(I18n.isArabic() ? 0 : 1);
-        langComboBox.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        langComboBox.setFont(Polices.texte(Font.BOLD, 13));
         langComboBox.setBackground(Color.WHITE);
         langComboBox.setFocusable(false);
         langComboBox.addActionListener(e -> onLanguageChanged());
 
+        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.TRAILING, 12, 6));
+        rightBox.setOpaque(false);
         rightBox.add(langLabel);
         rightBox.add(langComboBox);
 
@@ -261,482 +258,379 @@ public class AdminDialog extends JDialog {
         return header;
     }
 
+    /**
+     * Quand on change la langue dans la liste : on la mémorise et on reconstruit la fenêtre.
+     */
     private void onLanguageChanged() {
-        String selectedLang = (langComboBox.getSelectedIndex() == 0) ? I18n.LANG_AR : I18n.LANG_FR;
-        if (!selectedLang.equalsIgnoreCase(I18n.getCurrentLang())) {
-            I18n.setLanguage(selectedLang);
-            configManager.setAppLanguage(selectedLang);
+        boolean versFrancais = (langComboBox.getSelectedIndex() == 1);
+        if (versFrancais != I18n.isFrench()) {
+            configManager.setAppLanguage(versFrancais ? I18n.LANG_FR : I18n.LANG_AR);
             buildUI();
         }
     }
 
     // ================= ONGLET 1 : Mosquée & Annonces =================
     private JScrollPane buildTab1MosqueAndAnnouncements() {
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(16, 20, 16, 20));
-        content.setBackground(COLOR_BG_LIGHT);
+        JPanel page = creerPageOnglet();
 
-        // 1. Identité du مسجد
-        JPanel cardMosque = createCardPanel(I18n.get("mosque.identity"));
-        cardMosque.setLayout(new GridBagLayout());
-        GridBagConstraints gbc = createGbc();
+        // 1. Nom de la mosquée, avec aperçu de ce qui sera affiché à l'écran
+        JPanel carteMosquee = createCardPanel(I18n.get("mosque.identity"));
+        carteMosquee.setLayout(new GridBagLayout());
 
-        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0.25;
-        cardMosque.add(new JLabel(I18n.get("mosque.name")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.75;
         mosqueNameField = new JTextField(configManager.getMosqueName(), 25);
-        mosqueNameField.setFont(new Font("Traditional Arabic", Font.BOLD, 20));
+        mosqueNameField.setFont(Polices.arabe(Font.BOLD, 20));
         mosqueNameField.setForeground(new Color(60, 10, 15));
-        cardMosque.add(mosqueNameField, gbc);
+        JLabel apercuMosquee = creerApercu(configManager.getMosqueName(), 24, COLOR_GOLD, new Color(55, 6, 12), COLOR_GOLD);
+        mosqueNameField.addCaretListener(e -> apercuMosquee.setText(mosqueNameField.getText().trim()));
 
-        // Aperçu en direct du nom du مسجد
-        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0.25;
-        cardMosque.add(new JLabel(I18n.get("mosque.preview")), gbc);
+        ajouterLigne(carteMosquee, 0, I18n.get("mosque.name"), mosqueNameField, 0.25);
+        ajouterLigne(carteMosquee, 1, I18n.get("mosque.preview"), apercuMosquee, 0.25);
+        page.add(carteMosquee);
+        page.add(Box.createVerticalStrut(14));
 
-        gbc.gridx = 1; gbc.weightx = 0.75;
-        mosquePreviewLabel = new JLabel(configManager.getMosqueName(), SwingConstants.CENTER);
-        mosquePreviewLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 24));
-        mosquePreviewLabel.setForeground(COLOR_GOLD);
-        mosquePreviewLabel.setOpaque(true);
-        mosquePreviewLabel.setBackground(new Color(55, 6, 12));
-        mosquePreviewLabel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(COLOR_GOLD, 1, true),
-                BorderFactory.createEmptyBorder(6, 14, 6, 14)
-        ));
-        mosqueNameField.addCaretListener(e -> mosquePreviewLabel.setText(mosqueNameField.getText().trim()));
-        cardMosque.add(mosquePreviewLabel, gbc);
+        // 2. Verset coranique : liste de versets prêts, champ de texte, aperçu
+        JPanel carteVerset = createCardPanel(I18n.get("quran.section"));
+        carteVerset.setLayout(new GridBagLayout());
 
-        content.add(cardMosque);
-        content.add(Box.createVerticalStrut(14));
-
-        // 2. Verset Coranique
-        JPanel cardQuran = createCardPanel(I18n.get("quran.section"));
-        cardQuran.setLayout(new GridBagLayout());
-        gbc = createGbc();
-
-        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0.25;
-        cardQuran.add(new JLabel(I18n.get("quran.presets")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.75;
-        String[] quranPresets = {
-                "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾",
-                "﴿ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾",
-                "﴿ وَأَقِمِ ٱلصَّلَوٰةَ إِنَّ ٱلصَّلَوٰةَ تَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ ﴾",
-                "﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾",
-                "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾"
+        String[] versetsPrets = {
+            "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾",
+            "﴿ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾",
+            "﴿ وَأَقِمِ ٱلصَّلَوٰةَ إِنَّ ٱلصَّلَوٰةَ تَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ ﴾",
+            "﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾",
+            "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾"
         };
-        quranVersePresetCombo = new JComboBox<>(quranPresets);
-        quranVersePresetCombo.setFont(new Font("Traditional Arabic", Font.BOLD, 17));
-        quranVersePresetCombo.setSelectedItem(configManager.getQuranVerse());
-        cardQuran.add(quranVersePresetCombo, gbc);
+        JComboBox<String> versetsCombo = new JComboBox<>(versetsPrets);
+        versetsCombo.setFont(Polices.arabe(Font.BOLD, 17));
+        versetsCombo.setSelectedItem(configManager.getQuranVerse());
 
-        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0.25;
-        cardQuran.add(new JLabel(I18n.get("quran.verse")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.75;
         quranVerseField = new JTextField(configManager.getQuranVerse(), 25);
-        quranVerseField.setFont(new Font("Traditional Arabic", Font.BOLD, 19));
-        quranVersePresetCombo.addActionListener(e -> {
-            String sel = (String) quranVersePresetCombo.getSelectedItem();
-            if (sel != null) quranVerseField.setText(sel);
+        quranVerseField.setFont(Polices.arabe(Font.BOLD, 19));
+        versetsCombo.addActionListener(e -> {
+            String choisi = (String) versetsCombo.getSelectedItem();
+            if (choisi != null) {
+                quranVerseField.setText(choisi);
+            }
         });
-        cardQuran.add(quranVerseField, gbc);
 
-        // Aperçu en direct de la calligraphie
-        gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0.25;
-        cardQuran.add(new JLabel(I18n.get("quran.preview")), gbc);
+        JLabel apercuVerset = creerApercu(configManager.getQuranVerse(), 22, COLOR_AMBER, new Color(40, 5, 10), new Color(212, 175, 55, 120));
+        quranVerseField.addCaretListener(e -> apercuVerset.setText(quranVerseField.getText().trim()));
 
-        gbc.gridx = 1; gbc.weightx = 0.75;
-        quranPreviewLabel = new JLabel(configManager.getQuranVerse(), SwingConstants.CENTER);
-        quranPreviewLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 22));
-        quranPreviewLabel.setForeground(COLOR_AMBER);
-        quranPreviewLabel.setOpaque(true);
-        quranPreviewLabel.setBackground(new Color(40, 5, 10));
-        quranPreviewLabel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(212, 175, 55, 120), 1, true),
-                BorderFactory.createEmptyBorder(6, 14, 6, 14)
-        ));
-        quranVerseField.addCaretListener(e -> quranPreviewLabel.setText(quranVerseField.getText().trim()));
-        cardQuran.add(quranPreviewLabel, gbc);
+        ajouterLigne(carteVerset, 0, I18n.get("quran.presets"), versetsCombo, 0.25);
+        ajouterLigne(carteVerset, 1, I18n.get("quran.verse"), quranVerseField, 0.25);
+        ajouterLigne(carteVerset, 2, I18n.get("quran.preview"), apercuVerset, 0.25);
+        page.add(carteVerset);
+        page.add(Box.createVerticalStrut(14));
 
-        content.add(cardQuran);
-        content.add(Box.createVerticalStrut(14));
+        // 3. Météo
+        JPanel carteMeteo = createCardPanel(I18n.get("weather.title"));
+        carteMeteo.setLayout(new GridBagLayout());
 
-        // 3. Météo & Hadiths
-        JPanel cardMisc = createCardPanel(I18n.get("weather.title"));
-        cardMisc.setLayout(new GridBagLayout());
-        gbc = createGbc();
-
-        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0.25;
-        cardMisc.add(new JLabel(I18n.get("weather.current")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.75;
-        JPanel weatherRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 12, 0));
-        weatherRow.setOpaque(false);
         weatherTempField = new JTextField(configManager.getWeatherTemp(), 6);
-        weatherTempField.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        weatherTempField.setFont(Polices.texte(Font.BOLD, 15));
         weatherMinMaxField = new JTextField(configManager.getWeatherMinMax(), 8);
-        weatherMinMaxField.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        weatherRow.add(weatherTempField);
-        weatherRow.add(new JLabel(I18n.get("weather.minmax")));
-        weatherRow.add(weatherMinMaxField);
-        cardMisc.add(weatherRow, gbc);
+        weatherMinMaxField.setFont(Polices.texte(Font.BOLD, 15));
 
-        content.add(cardMisc);
-        content.add(Box.createVerticalStrut(14));
+        JPanel ligneMeteo = new JPanel(new FlowLayout(FlowLayout.LEADING, 12, 0));
+        ligneMeteo.setOpaque(false);
+        ligneMeteo.add(weatherTempField);
+        ligneMeteo.add(new JLabel(I18n.get("weather.minmax")));
+        ligneMeteo.add(weatherMinMaxField);
 
-        // 4. Bandeau d'annonces
-        JPanel cardAnnounce = createCardPanel(I18n.get("announcements.section"));
-        cardAnnounce.setLayout(new BorderLayout(8, 8));
+        ajouterLigne(carteMeteo, 0, I18n.get("weather.current"), ligneMeteo, 0.25);
+        page.add(carteMeteo);
+        page.add(Box.createVerticalStrut(14));
 
-        JPanel quickBar = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
-        quickBar.setOpaque(false);
-        quickBar.add(new JLabel(I18n.get("announcements.quick")));
+        // 4. Annonces du bandeau : boutons d'ajout rapide + zone de texte
+        JPanel carteAnnonces = createCardPanel(I18n.get("announcements.section"));
+        carteAnnonces.setLayout(new BorderLayout(8, 8));
 
-        JButton btnHizb = createMiniButton(I18n.get("announcements.hizb"));
-        btnHizb.addActionListener(e -> appendAnnouncement("قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية)"));
-        JButton btnJumuaa = createMiniButton(I18n.get("announcements.jumuaa"));
-        btnJumuaa.addActionListener(e -> appendAnnouncement("خطبة وصلاة الجمعة تبدأ على الساعة 13:00 برحاب المسجد"));
-        JButton btnLesson = createMiniButton(I18n.get("announcements.lesson"));
-        btnLesson.addActionListener(e -> appendAnnouncement("درس في الفقه والحديث الشريف وفق المذهب المالكي بعد صلاة المغرب"));
-        JButton btnJanaza = createMiniButton(I18n.get("announcements.janaza"));
-        btnJanaza.addActionListener(e -> appendAnnouncement("صلاة الجنازة بعد صلاة الظهر مباشرة"));
-        JButton btnDon = createMiniButton(I18n.get("announcements.donation"));
-        btnDon.addActionListener(e -> appendAnnouncement("حملة تبرعات لصالح صيانة مرافق المسجد"));
-
-        quickBar.add(btnHizb);
-        quickBar.add(btnJumuaa);
-        quickBar.add(btnLesson);
-        quickBar.add(btnJanaza);
-        quickBar.add(btnDon);
+        JPanel boutonsRapides = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
+        boutonsRapides.setOpaque(false);
+        boutonsRapides.add(new JLabel(I18n.get("announcements.quick")));
+        for (String[] annonce : ANNONCES_RAPIDES) {
+            String texteAjoute = annonce[1];
+            JButton bouton = createMiniButton(I18n.get(annonce[0]));
+            bouton.addActionListener(e -> appendAnnouncement(texteAjoute));
+            boutonsRapides.add(bouton);
+        }
 
         announcementArea = new JTextArea(configManager.getAnnouncementText(), 3, 25);
-        announcementArea.setFont(new Font("Traditional Arabic", Font.PLAIN, 17));
+        announcementArea.setFont(Polices.arabe(Font.PLAIN, 17));
         announcementArea.setLineWrap(true);
         announcementArea.setWrapStyleWord(true);
         announcementArea.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
 
-        cardAnnounce.add(quickBar, BorderLayout.NORTH);
-        cardAnnounce.add(new JScrollPane(announcementArea), BorderLayout.CENTER);
-        content.add(cardAnnounce);
+        carteAnnonces.add(boutonsRapides, BorderLayout.NORTH);
+        carteAnnonces.add(new JScrollPane(announcementArea), BorderLayout.CENTER);
+        page.add(carteAnnonces);
 
-        return new JScrollPane(content);
+        return new JScrollPane(page);
     }
 
+    /**
+     * Ajoute une annonce à la fin du texte (les annonces sont séparées par "|").
+     */
     private void appendAnnouncement(String text) {
-        String cur = announcementArea.getText().trim();
-        if (cur.isEmpty()) {
+        String actuel = announcementArea.getText().trim();
+        if (actuel.isEmpty()) {
             announcementArea.setText(text);
         } else {
-            announcementArea.setText(cur + "  |  " + text);
+            announcementArea.setText(actuel + "  |  " + text);
         }
+    }
+
+    /**
+     * Un cadre sombre qui montre à quoi ressemblera un texte sur l'écran de la mosquée.
+     */
+    private JLabel creerApercu(String texte, int taille, Color couleurTexte, Color fond, Color couleurBordure) {
+        JLabel apercu = new JLabel(texte, SwingConstants.CENTER);
+        apercu.setFont(Polices.arabe(Font.BOLD, taille));
+        apercu.setForeground(couleurTexte);
+        apercu.setOpaque(true);
+        apercu.setBackground(fond);
+        apercu.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(couleurBordure, 1, true),
+                BorderFactory.createEmptyBorder(6, 14, 6, 14)));
+        return apercu;
     }
 
     // ================= ONGLET 2 : Horaires & Calendrier =================
     private JScrollPane buildTab2ScheduleAndCalendar() {
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(16, 20, 16, 20));
-        content.setBackground(COLOR_BG_LIGHT);
+        JPanel page = creerPageOnglet();
 
-        // 1. Fichier CSV & Tableau des Horaires du jour
-        JPanel cardCsv = createCardPanel(I18n.get("schedule.section"));
-        cardCsv.setLayout(new BorderLayout(10, 10));
+        // 1. Choix du fichier CSV (la ville) et aperçu des horaires d'aujourd'hui
+        JPanel carteCsv = createCardPanel(I18n.get("schedule.section"));
+        carteCsv.setLayout(new BorderLayout(10, 10));
 
-        JPanel topCsv = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 0));
-        topCsv.setOpaque(false);
-        topCsv.add(new JLabel(I18n.get("city.csv")));
+        todayScheduleGrid = new JPanel(new GridLayout(1, 6, 8, 0));
+        todayScheduleGrid.setOpaque(false);
+
         csvFilesCombo = new JComboBox<>(scanAvailableCsvFiles());
         csvFilesCombo.setRenderer(new DefaultListCellRenderer() {
             @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
-                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof String fn) {
-                    lbl.setText(getMoroccanCityLabel(fn));
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value != null) {
+                    label.setText(getMoroccanCityLabel((String) value)); // on affiche le nom de la ville
                 }
-                return lbl;
+                return label;
             }
         });
         csvFilesCombo.setSelectedItem(configManager.getCityCsv());
-        csvFilesCombo.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        csvFilesCombo.setFont(Polices.texte(Font.BOLD, 13));
         csvFilesCombo.addActionListener(e -> refreshSchedulePreviewGrid());
-        topCsv.add(csvFilesCombo);
 
-        cardCsv.add(topCsv, BorderLayout.NORTH);
+        JPanel ligneCsv = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 0));
+        ligneCsv.setOpaque(false);
+        ligneCsv.add(new JLabel(I18n.get("city.csv")));
+        ligneCsv.add(csvFilesCombo);
 
-        // Grille de prévisualisation des horaires d'aujourd'hui
-        todayScheduleGrid = new JPanel(new GridLayout(1, 6, 8, 0));
-        todayScheduleGrid.setOpaque(false);
+        JPanel apercuHoraires = new JPanel(new BorderLayout(5, 5));
+        apercuHoraires.setOpaque(false);
+        apercuHoraires.add(new JLabel(I18n.get("today.times.title")), BorderLayout.NORTH);
+        apercuHoraires.add(todayScheduleGrid, BorderLayout.CENTER);
+
+        carteCsv.add(ligneCsv, BorderLayout.NORTH);
+        carteCsv.add(apercuHoraires, BorderLayout.CENTER);
         refreshSchedulePreviewGrid();
 
-        JPanel gridContainer = new JPanel(new BorderLayout(5, 5));
-        gridContainer.setOpaque(false);
-        gridContainer.add(new JLabel(I18n.get("today.times.title")), BorderLayout.NORTH);
-        gridContainer.add(todayScheduleGrid, BorderLayout.CENTER);
+        page.add(carteCsv);
+        page.add(Box.createVerticalStrut(14));
 
-        cardCsv.add(gridContainer, BorderLayout.CENTER);
-        content.add(cardCsv);
-        content.add(Box.createVerticalStrut(14));
+        // 2. Décalage de la date hégirienne et délai du Duha
+        JPanel carteCalendrier = createCardPanel(I18n.get("calendar.section"));
+        carteCalendrier.setLayout(new GridBagLayout());
 
-        // 2. صلاة الضحى والتقويم الهجري
-        JPanel cardCal = createCardPanel(I18n.get("calendar.section"));
-        cardCal.setLayout(new GridBagLayout());
-        GridBagConstraints gbc = createGbc();
-
-        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0.35;
-        cardCal.add(new JLabel(I18n.get("hijri.adj")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.65;
         hijriSpinner = new JSpinner(new SpinnerNumberModel(configManager.getHijriAdjustment(), -2, 2, 1));
-        hijriSpinner.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        cardCal.add(hijriSpinner, gbc);
+        hijriSpinner.setFont(Polices.texte(Font.BOLD, 14));
 
-        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0.35;
-        cardCal.add(new JLabel(I18n.get("duha.offset")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.65;
-        JPanel duhaBox = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 0));
-        duhaBox.setOpaque(false);
         duhaOffsetSpinner = new JSpinner(new SpinnerNumberModel(configManager.getDuhaOffset(), 5, 45, 1));
-        duhaOffsetSpinner.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        duhaOffsetSpinner.setFont(Polices.texte(Font.BOLD, 14));
         duhaPreviewLabel = new JLabel();
-        duhaPreviewLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        duhaPreviewLabel.setFont(Polices.texte(Font.BOLD, 14));
         duhaPreviewLabel.setForeground(COLOR_GREEN);
         updateDuhaPreview();
         duhaOffsetSpinner.addChangeListener(e -> updateDuhaPreview());
 
-        duhaBox.add(duhaOffsetSpinner);
-        duhaBox.add(new JLabel(I18n.get("iqama.min")));
-        duhaBox.add(duhaPreviewLabel);
-        cardCal.add(duhaBox, gbc);
+        JPanel ligneDuha = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 0));
+        ligneDuha.setOpaque(false);
+        ligneDuha.add(duhaOffsetSpinner);
+        ligneDuha.add(new JLabel(I18n.get("iqama.min")));
+        ligneDuha.add(duhaPreviewLabel);
 
-        content.add(cardCal);
-        content.add(Box.createVerticalStrut(14));
+        ajouterLigne(carteCalendrier, 0, I18n.get("hijri.adj"), hijriSpinner, 0.35);
+        ajouterLigne(carteCalendrier, 1, I18n.get("duha.offset"), ligneDuha, 0.35);
+        page.add(carteCalendrier);
+        page.add(Box.createVerticalStrut(14));
 
-        // 3. Format de l'horloge
-        JPanel cardClock = createCardPanel(I18n.get("clock.format"));
-        cardClock.setLayout(new FlowLayout(FlowLayout.LEADING, 20, 8));
+        // 3. Format de l'horloge (24 h ou 12 h)
+        JPanel carteHorloge = createCardPanel(I18n.get("clock.format"));
+        carteHorloge.setLayout(new FlowLayout(FlowLayout.LEADING, 20, 8));
 
         clock24Radio = new JRadioButton(I18n.get("clock.24h"), configManager.isClock24h());
-        clock12Radio = new JRadioButton(I18n.get("clock.12h"), !configManager.isClock24h());
-        clock24Radio.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        clock12Radio.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        JRadioButton clock12Radio = new JRadioButton(I18n.get("clock.12h"), !configManager.isClock24h());
+        clock24Radio.setFont(Polices.texte(Font.PLAIN, 14));
+        clock12Radio.setFont(Polices.texte(Font.PLAIN, 14));
         clock24Radio.setOpaque(false);
         clock12Radio.setOpaque(false);
 
-        ButtonGroup bg = new ButtonGroup();
-        bg.add(clock24Radio);
-        bg.add(clock12Radio);
-        cardClock.add(clock24Radio);
-        cardClock.add(clock12Radio);
+        ButtonGroup groupe = new ButtonGroup(); // un seul des deux boutons peut être coché
+        groupe.add(clock24Radio);
+        groupe.add(clock12Radio);
+        carteHorloge.add(clock24Radio);
+        carteHorloge.add(clock12Radio);
 
-        content.add(cardClock);
-        return new JScrollPane(content);
+        page.add(carteHorloge);
+        return new JScrollPane(page);
     }
 
+    /**
+     * Affiche l'heure du Duha qui résulte du délai choisi.
+     */
     private void updateDuhaPreview() {
-        if (scheduleLoader != null && duhaPreviewLabel != null && duhaOffsetSpinner != null) {
-            DailyPrayerTimes today = scheduleLoader.getTodaySchedule();
-            int offset = (Integer) duhaOffsetSpinner.getValue();
-            if (today != null && today.getChourouq() != null) {
-                LocalTime duha = today.getDuha(offset);
-                duhaPreviewLabel.setText(" → " + I18n.get("duha.preview") + " " + duha.toString());
-            }
-        }
+        int delai = (Integer) duhaOffsetSpinner.getValue();
+        String heureDuha = scheduleLoader.getTodaySchedule().getDuha(delai).toString();
+        duhaPreviewLabel.setText(" → " + I18n.get("duha.preview") + " " + heureDuha);
     }
 
+    /**
+     * Affiche les 6 horaires d'aujourd'hui du fichier CSV choisi dans la liste.
+     */
     private void refreshSchedulePreviewGrid() {
-        if (todayScheduleGrid == null) return;
         todayScheduleGrid.removeAll();
 
-        String selectedCsv = (String) (csvFilesCombo != null ? csvFilesCombo.getSelectedItem() : configManager.getCityCsv());
+        // Si l'administrateur a choisi un autre fichier que l'actuel, on le lit juste pour l'aperçu
+        String csvChoisi = (String) csvFilesCombo.getSelectedItem();
         CsvScheduleLoader loader = scheduleLoader;
-        if (selectedCsv != null && !selectedCsv.equals(configManager.getCityCsv())) {
-            loader = new CsvScheduleLoader(new File("resources/horaires", selectedCsv));
+        if (csvChoisi != null && !csvChoisi.equals(configManager.getCityCsv())) {
+            loader = new CsvScheduleLoader(new File("resources/horaires", csvChoisi));
         }
+        DailyPrayerTimes aujourdhui = loader.getTodaySchedule();
 
-        DailyPrayerTimes today = (loader != null) ? loader.getTodaySchedule() : null;
-        if (today == null) {
-            todayScheduleGrid.add(new JLabel("Aucun horaire trouvé pour aujourd'hui."));
-            todayScheduleGrid.revalidate();
-            todayScheduleGrid.repaint();
-            return;
-        }
+        for (String[] horaire : HORAIRES_AFFICHES) {
+            JLabel nomArabe = new JLabel(DailyPrayerTimes.getArabicName(horaire[0]), SwingConstants.CENTER);
+            nomArabe.setAlignmentX(0.5f);
+            nomArabe.setFont(Polices.arabe(Font.BOLD, 18));
+            nomArabe.setForeground(COLOR_CRIMSON_DARK);
 
-        String[][] prayers = {
-                { "الفجر", "Fajr", today.getFajr() != null ? today.getFajr().toString() : "--:--" },
-                { "الشروق", "Shuruq", today.getChourouq() != null ? today.getChourouq().toString() : "--:--" },
-                { "الظهر", "Dohr", today.getDohr() != null ? today.getDohr().toString() : "--:--" },
-                { "العصر", "Asr", today.getAsr() != null ? today.getAsr().toString() : "--:--" },
-                { "المغرب", "Maghrib", today.getMaghrib() != null ? today.getMaghrib().toString() : "--:--" },
-                { "العشاء", "Icha", today.getIcha() != null ? today.getIcha().toString() : "--:--" }
-        };
+            JLabel nomLatin = new JLabel(horaire[1], SwingConstants.CENTER);
+            nomLatin.setAlignmentX(0.5f);
+            nomLatin.setFont(Polices.texte(Font.PLAIN, 11));
+            nomLatin.setForeground(Color.GRAY);
 
-        for (String[] p : prayers) {
-            JPanel chip = new JPanel();
-            chip.setLayout(new BoxLayout(chip, BoxLayout.Y_AXIS));
-            chip.setBackground(Color.WHITE);
-            chip.setBorder(BorderFactory.createCompoundBorder(
+            JLabel heure = new JLabel(aujourdhui.getTime(horaire[0]).toString(), SwingConstants.CENTER);
+            heure.setAlignmentX(0.5f);
+            heure.setFont(Polices.texte(Font.BOLD, 15));
+            heure.setForeground(Color.BLACK);
+
+            JPanel puce = new JPanel();
+            puce.setLayout(new BoxLayout(puce, BoxLayout.Y_AXIS));
+            puce.setBackground(Color.WHITE);
+            puce.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
-                    BorderFactory.createEmptyBorder(6, 6, 6, 6)
-            ));
-
-            JLabel arLbl = new JLabel(p[0], SwingConstants.CENTER);
-            arLbl.setAlignmentX(0.5f);
-            arLbl.setFont(new Font("Traditional Arabic", Font.BOLD, 18));
-            arLbl.setForeground(COLOR_CRIMSON_DARK);
-
-            JLabel frLbl = new JLabel(p[1], SwingConstants.CENTER);
-            frLbl.setAlignmentX(0.5f);
-            frLbl.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-            frLbl.setForeground(Color.GRAY);
-
-            JLabel timeLbl = new JLabel(p[2], SwingConstants.CENTER);
-            timeLbl.setAlignmentX(0.5f);
-            timeLbl.setFont(new Font("Segoe UI", Font.BOLD, 15));
-            timeLbl.setForeground(Color.BLACK);
-
-            chip.add(arLbl);
-            chip.add(frLbl);
-            chip.add(Box.createVerticalStrut(3));
-            chip.add(timeLbl);
-            todayScheduleGrid.add(chip);
+                    BorderFactory.createEmptyBorder(6, 6, 6, 6)));
+            puce.add(nomArabe);
+            puce.add(nomLatin);
+            puce.add(Box.createVerticalStrut(3));
+            puce.add(heure);
+            todayScheduleGrid.add(puce);
         }
 
         todayScheduleGrid.revalidate();
         todayScheduleGrid.repaint();
     }
 
-    public static String getMoroccanCityLabel(String fn) {
-        if (fn == null) return "";
-        return switch (fn.toLowerCase()) {
-            case "horaires_casablanca.csv" -> I18n.isFrench() ? "Casablanca (الدار البيضاء)" : "الدار البيضاء (Casablanca)";
-            case "horaires_rabat.csv" -> I18n.isFrench() ? "Rabat - Capitale (الرباط)" : "الرباط - العاصمة (Rabat)";
-            case "horaires_fes.csv" -> I18n.isFrench() ? "Fès (فاس)" : "فاس (Fès)";
-            case "horaires_marrakech.csv" -> I18n.isFrench() ? "Marrakech (مراكش)" : "مراكش (Marrakech)";
-            case "horaires_tanger.csv" -> I18n.isFrench() ? "Tanger (طنجة)" : "طنجة (Tanger)";
-            case "horaires_agadir.csv" -> I18n.isFrench() ? "Agadir (أكادير)" : "أكادير (Agadir)";
-            case "horaires_oujda.csv" -> I18n.isFrench() ? "Oujda (وجدة)" : "وجدة (Oujda)";
-            case "horaires_ville.csv" -> I18n.isFrench() ? "Calendrier général (المغرب)" : "تقويم عام (المغرب)";
-            default -> fn;
-        };
+    /**
+     * Le nom de la ville correspondant à un fichier CSV (ex : "horaires_fes.csv" -> "فاس (Fès)").
+     * Si le fichier n'est pas dans la liste, on affiche son nom tel quel.
+     */
+    private static String getMoroccanCityLabel(String fichier) {
+        for (String[] ville : VILLES) {
+            if (ville[0].equalsIgnoreCase(fichier)) {
+                return I18n.isFrench() ? ville[2] : ville[1];
+            }
+        }
+        return fichier;
     }
 
+    /**
+     * La liste des fichiers d'horaires disponibles : les villes connues d'abord, puis les autres .csv.
+     */
     private String[] scanAvailableCsvFiles() {
-        String[] moroccanPriority = {
-                "horaires_casablanca.csv",
-                "horaires_rabat.csv",
-                "horaires_fes.csv",
-                "horaires_marrakech.csv",
-                "horaires_tanger.csv",
-                "horaires_agadir.csv",
-                "horaires_oujda.csv"
-        };
-        List<String> list = new ArrayList<>();
-        File dir = new File("resources/horaires");
+        List<String> fichiers = new ArrayList<>();
+        File dossier = new File("resources/horaires");
 
-        for (String mCity : moroccanPriority) {
-            File f = new File(dir, mCity);
-            if (f.exists()) {
-                list.add(mCity);
+        for (String[] ville : VILLES) {
+            if (new File(dossier, ville[0]).exists()) {
+                fichiers.add(ville[0]);
             }
         }
 
-        if (dir.exists() && dir.isDirectory()) {
-            File[] files = dir.listFiles((d, name) -> name.toLowerCase().endsWith(".csv"));
-            if (files != null) {
-                for (File f : files) {
-                    if (!list.contains(f.getName())) {
-                        list.add(f.getName());
-                    }
+        File[] autres = dossier.listFiles((d, nom) -> nom.toLowerCase().endsWith(".csv"));
+        if (autres != null) {
+            for (File f : autres) {
+                if (!fichiers.contains(f.getName())) {
+                    fichiers.add(f.getName());
                 }
             }
         }
-        if (list.isEmpty()) {
-            list.add("horaires_casablanca.csv");
+
+        if (fichiers.isEmpty()) {
+            fichiers.add("horaires_casablanca.csv");
         }
-        return list.toArray(new String[0]);
+        return fichiers.toArray(new String[0]);
     }
 
     // ================= ONGLET 3 : Minuteurs d'Iqama =================
     private JScrollPane buildTab3IqamaTimers() {
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(16, 20, 16, 20));
-        content.setBackground(COLOR_BG_LIGHT);
+        JPanel page = creerPageOnglet();
 
-        // Barre d'application rapide à toutes les prières
-        JPanel presetBar = createCardPanel(I18n.get("iqama.apply.all"));
-        presetBar.setLayout(new FlowLayout(FlowLayout.LEADING, 12, 6));
+        // Boutons pour régler les 5 prières d'un coup
+        JPanel carteRapide = createCardPanel(I18n.get("iqama.apply.all"));
+        carteRapide.setLayout(new FlowLayout(FlowLayout.LEADING, 12, 6));
+        for (int minutes : new int[] { 10, 15, 20 }) {
+            JButton bouton = createMiniButton(minutes + " " + I18n.get("iqama.min"));
+            bouton.addActionListener(e -> setAllIqama(minutes));
+            carteRapide.add(bouton);
+        }
+        page.add(carteRapide);
+        page.add(Box.createVerticalStrut(14));
 
-        JButton btn10 = createMiniButton("10 " + I18n.get("iqama.min"));
-        btn10.addActionListener(e -> setAllIqama(10));
-        JButton btn15 = createMiniButton("15 " + I18n.get("iqama.min"));
-        btn15.addActionListener(e -> setAllIqama(15));
-        JButton btn20 = createMiniButton("20 " + I18n.get("iqama.min"));
-        btn20.addActionListener(e -> setAllIqama(20));
+        // Une carte par prière
+        JPanel grille = new JPanel(new GridLayout(1, 5, 10, 0));
+        grille.setOpaque(false);
 
-        presetBar.add(btn10);
-        presetBar.add(btn15);
-        presetBar.add(btn20);
+        String[] prieres = DailyPrayerTimes.MANDATORY_NAMES;
+        iqamaSpinners = new JSpinner[prieres.length];
+        for (int i = 0; i < prieres.length; i++) {
+            iqamaSpinners[i] = new JSpinner(new SpinnerNumberModel(configManager.getIqamaMinutes(prieres[i]), 1, 60, 1));
+            iqamaSpinners[i].setFont(Polices.texte(Font.BOLD, 18));
+            grille.add(createPrayerIqamaCard(DailyPrayerTimes.getArabicName(prieres[i]), prieres[i], iqamaSpinners[i]));
+        }
+        page.add(grille);
 
-        content.add(presetBar);
-        content.add(Box.createVerticalStrut(14));
-
-        // 5 Cartes pour les 5 prières
-        JPanel prayersGrid = new JPanel(new GridLayout(1, 5, 10, 0));
-        prayersGrid.setOpaque(false);
-
-        fajrSpinner = createIqamaSpinner(configManager.getIqamaFajr());
-        dohrSpinner = createIqamaSpinner(configManager.getIqamaDohr());
-        asrSpinner = createIqamaSpinner(configManager.getIqamaAsr());
-        maghribSpinner = createIqamaSpinner(configManager.getIqamaMaghrib());
-        ichaSpinner = createIqamaSpinner(configManager.getIqamaIcha());
-
-        // Ordre RTL selon l'arabe
-        prayersGrid.add(createPrayerIqamaCard("الفجر", "Fajr", fajrSpinner));
-        prayersGrid.add(createPrayerIqamaCard("الظهر", "Dohr", dohrSpinner));
-        prayersGrid.add(createPrayerIqamaCard("العصر", "Asr", asrSpinner));
-        prayersGrid.add(createPrayerIqamaCard("المغرب", "Maghrib", maghribSpinner));
-        prayersGrid.add(createPrayerIqamaCard("العشاء", "Icha", ichaSpinner));
-
-        content.add(prayersGrid);
-        return new JScrollPane(content);
+        return new JScrollPane(page);
     }
 
     private void setAllIqama(int minutes) {
-        fajrSpinner.setValue(minutes);
-        dohrSpinner.setValue(minutes);
-        asrSpinner.setValue(minutes);
-        maghribSpinner.setValue(minutes);
-        ichaSpinner.setValue(minutes);
+        for (JSpinner spinner : iqamaSpinners) {
+            spinner.setValue(minutes);
+        }
     }
 
-    private JSpinner createIqamaSpinner(int val) {
-        JSpinner sp = new JSpinner(new SpinnerNumberModel(val, 1, 60, 1));
-        sp.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        return sp;
-    }
-
+    /**
+     * La carte d'une prière : son nom, un champ pour les minutes et trois boutons rapides.
+     */
     private JPanel createPrayerIqamaCard(String arName, String frName, JSpinner spinner) {
-        JPanel card = new JPanel();
-        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBackground(Color.WHITE);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
-                BorderFactory.createEmptyBorder(12, 10, 12, 10)
-        ));
-
         JLabel arLbl = new JLabel(arName, SwingConstants.CENTER);
         arLbl.setAlignmentX(0.5f);
-        arLbl.setFont(new Font("Traditional Arabic", Font.BOLD, 22));
+        arLbl.setFont(Polices.arabe(Font.BOLD, 22));
         arLbl.setForeground(COLOR_CRIMSON_DARK);
 
         JLabel frLbl = new JLabel(frName, SwingConstants.CENTER);
         frLbl.setAlignmentX(0.5f);
-        frLbl.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        frLbl.setFont(Polices.texte(Font.BOLD, 12));
         frLbl.setForeground(Color.GRAY);
 
         spinner.setAlignmentX(0.5f);
@@ -744,55 +638,48 @@ public class AdminDialog extends JDialog {
 
         JLabel minLbl = new JLabel(I18n.get("iqama.min"), SwingConstants.CENTER);
         minLbl.setAlignmentX(0.5f);
-        minLbl.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        minLbl.setFont(Polices.texte(Font.PLAIN, 12));
         minLbl.setForeground(Color.DARK_GRAY);
 
-        // Boutons 10, 15, 20 min
-        JPanel quicks = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 0));
-        quicks.setOpaque(false);
-        JButton q10 = createMiniButton("10");
-        q10.addActionListener(e -> spinner.setValue(10));
-        JButton q15 = createMiniButton("15");
-        q15.addActionListener(e -> spinner.setValue(15));
-        JButton q20 = createMiniButton("20");
-        q20.addActionListener(e -> spinner.setValue(20));
-        quicks.add(q10);
-        quicks.add(q15);
-        quicks.add(q20);
+        JPanel boutonsRapides = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 0));
+        boutonsRapides.setOpaque(false);
+        for (int minutes : new int[] { 10, 15, 20 }) {
+            JButton bouton = createMiniButton(String.valueOf(minutes));
+            bouton.addActionListener(e -> spinner.setValue(minutes));
+            boutonsRapides.add(bouton);
+        }
 
-        card.add(arLbl);
-        card.add(frLbl);
-        card.add(Box.createVerticalStrut(10));
-        card.add(spinner);
-        card.add(Box.createVerticalStrut(4));
-        card.add(minLbl);
-        card.add(Box.createVerticalStrut(8));
-        card.add(quicks);
-
-        return card;
+        JPanel carte = new JPanel();
+        carte.setLayout(new BoxLayout(carte, BoxLayout.Y_AXIS));
+        carte.setBackground(Color.WHITE);
+        carte.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
+                BorderFactory.createEmptyBorder(12, 10, 12, 10)));
+        carte.add(arLbl);
+        carte.add(frLbl);
+        carte.add(Box.createVerticalStrut(10));
+        carte.add(spinner);
+        carte.add(Box.createVerticalStrut(4));
+        carte.add(minLbl);
+        carte.add(Box.createVerticalStrut(8));
+        carte.add(boutonsRapides);
+        return carte;
     }
 
     // ================= ONGLET 4 : Microphone & Audio =================
     private JScrollPane buildTab4MicrophoneAndAudio() {
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(16, 20, 16, 20));
-        content.setBackground(COLOR_BG_LIGHT);
+        JPanel page = creerPageOnglet();
 
-        // 1. Lecteur d'Adhan Réel (Deux Takbîrs)
-        JPanel cardAdhan = createCardPanel(I18n.get("adhan.section"));
-        cardAdhan.setLayout(new BorderLayout(12, 10));
+        // 1. Écouter l'Adhan pour tester le son
+        JPanel carteAdhan = createCardPanel(I18n.get("adhan.section"));
+        carteAdhan.setLayout(new BorderLayout(12, 10));
 
-        JLabel adhanInfo = new JLabel("● " + I18n.get("adhan.file.info"));
-        adhanInfo.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        adhanInfo.setForeground(COLOR_CRIMSON_DARK);
-        cardAdhan.add(adhanInfo, BorderLayout.NORTH);
-
-        JPanel adhanControls = new JPanel(new FlowLayout(FlowLayout.LEADING, 12, 8));
-        adhanControls.setOpaque(false);
+        JLabel info = new JLabel("● " + I18n.get("adhan.file.info"));
+        info.setFont(Polices.texte(Font.BOLD, 13));
+        info.setForeground(COLOR_CRIMSON_DARK);
 
         playAdhanPreviewButton = new JButton(I18n.get("adhan.play"));
-        playAdhanPreviewButton.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        playAdhanPreviewButton.setFont(Polices.texte(Font.BOLD, 14));
         playAdhanPreviewButton.setForeground(Color.WHITE);
         playAdhanPreviewButton.setBackground(COLOR_CRIMSON_DARK);
         playAdhanPreviewButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -804,75 +691,71 @@ public class AdminDialog extends JDialog {
         adhanProgressBar.setStringPainted(true);
         adhanProgressBar.setString("00:00 / 00:31");
 
-        adhanTimerLabel = new JLabel("00:00");
-        adhanTimerLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        JPanel commandesAdhan = new JPanel(new FlowLayout(FlowLayout.LEADING, 12, 8));
+        commandesAdhan.setOpaque(false);
+        commandesAdhan.add(playAdhanPreviewButton);
+        commandesAdhan.add(adhanProgressBar);
 
-        adhanControls.add(playAdhanPreviewButton);
-        adhanControls.add(adhanProgressBar);
+        carteAdhan.add(info, BorderLayout.NORTH);
+        carteAdhan.add(commandesAdhan, BorderLayout.CENTER);
+        page.add(carteAdhan);
+        page.add(Box.createVerticalStrut(14));
 
-        cardAdhan.add(adhanControls, BorderLayout.CENTER);
-        content.add(cardAdhan);
-        content.add(Box.createVerticalStrut(14));
+        // 2. Détection de la voix de l'Iqama au microphone
+        JPanel carteVoix = createCardPanel(I18n.get("voice.section"));
+        carteVoix.setLayout(new GridBagLayout());
 
-        // 2. Détection vocale de l'Iqama au micro
-        JPanel cardVoice = createCardPanel(I18n.get("voice.section"));
-        cardVoice.setLayout(new GridBagLayout());
-        GridBagConstraints gbc = createGbc();
-
-        // Checkbox d'activation
         voiceEnabledCheck = new JCheckBox(I18n.get("voice.enable"), configManager.isVoiceEnabled());
-        voiceEnabledCheck.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        voiceEnabledCheck.setFont(Polices.texte(Font.BOLD, 14));
         voiceEnabledCheck.setOpaque(false);
-        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
-        cardVoice.add(voiceEnabledCheck, gbc);
+        GridBagConstraints ligneCase = creerContraintes();
+        ligneCase.gridx = 0;
+        ligneCase.gridy = 0;
+        ligneCase.gridwidth = 2; // la case à cocher occupe les deux colonnes
+        carteVoix.add(voiceEnabledCheck, ligneCase);
 
-        // Seuil RMS
-        gbc.gridwidth = 1;
-        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0.35;
-        cardVoice.add(new JLabel(I18n.get("voice.threshold")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.65;
-        int currentThreshold = configManager.getVoiceThreshold();
-        thresholdSlider = new JSlider(500, 10000, currentThreshold);
+        // Curseur de sensibilité (le "seuil" de niveau sonore) avec sa valeur à droite
+        int seuil = configManager.getVoiceThreshold();
+        thresholdSlider = new JSlider(500, 10000, seuil);
         thresholdSlider.setMajorTickSpacing(2000);
         thresholdSlider.setMinorTickSpacing(500);
         thresholdSlider.setPaintTicks(true);
         thresholdSlider.setPaintLabels(true);
         thresholdSlider.setOpaque(false);
 
-        thresholdValueLabel = new JLabel(String.valueOf(currentThreshold));
-        thresholdValueLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        thresholdSlider.addChangeListener(e -> thresholdValueLabel.setText(String.valueOf(thresholdSlider.getValue())));
+        JLabel valeurSeuil = new JLabel(String.valueOf(seuil));
+        valeurSeuil.setFont(Polices.texte(Font.BOLD, 14));
+        thresholdSlider.addChangeListener(e -> valeurSeuil.setText(String.valueOf(thresholdSlider.getValue())));
 
-        JPanel sliderBox = new JPanel(new BorderLayout(10, 0));
-        sliderBox.setOpaque(false);
-        sliderBox.add(thresholdSlider, BorderLayout.CENTER);
-        sliderBox.add(thresholdValueLabel, BorderLayout.LINE_END);
-        cardVoice.add(sliderBox, gbc);
+        JPanel ligneCurseur = new JPanel(new BorderLayout(10, 0));
+        ligneCurseur.setOpaque(false);
+        ligneCurseur.add(thresholdSlider, BorderLayout.CENTER);
+        ligneCurseur.add(valeurSeuil, BorderLayout.LINE_END);
 
-        // Vumètre dynamique
-        gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0.35;
-        cardVoice.add(new JLabel(I18n.get("voice.live")), gbc);
-
-        gbc.gridx = 1; gbc.weightx = 0.65;
+        // Vumètre : une barre qui montre le volume du micro en direct
         micLiveProgressBar = new JProgressBar(0, 10000);
         micLiveProgressBar.setStringPainted(true);
         micLiveProgressBar.setString(I18n.get("mic.inactive"));
         micLiveProgressBar.setPreferredSize(new Dimension(300, 26));
         micLiveProgressBar.setForeground(new Color(40, 167, 69));
-        cardVoice.add(micLiveProgressBar, gbc);
 
-        // Bouton tester micro
-        gbc.gridx = 1; gbc.gridy = 3;
+        ajouterLigne(carteVoix, 1, I18n.get("voice.threshold"), ligneCurseur, 0.35);
+        ajouterLigne(carteVoix, 2, I18n.get("voice.live"), micLiveProgressBar, 0.35);
+
         micTestButton = new JButton(I18n.get("btn.mic.test"));
-        micTestButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        micTestButton.setFont(Polices.texte(Font.BOLD, 13));
         micTestButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         micTestButton.addActionListener(e -> toggleMicTest());
-        cardVoice.add(micTestButton, gbc);
+        GridBagConstraints ligneBouton = creerContraintes();
+        ligneBouton.gridx = 1;
+        ligneBouton.gridy = 3;
+        carteVoix.add(micTestButton, ligneBouton);
 
-        content.add(cardVoice);
-        return new JScrollPane(content);
+        page.add(carteVoix);
+        return new JScrollPane(page);
     }
+
+    // ---------- Test de l'Adhan ----------
 
     private void togglePlayAdhanPreview() {
         if (previewAudioPlayer != null && previewAudioPlayer.isPlaying()) {
@@ -890,18 +773,21 @@ public class AdminDialog extends JDialog {
         playAdhanPreviewButton.setText(I18n.get("adhan.stop"));
         playAdhanPreviewButton.setBackground(new Color(200, 35, 51));
 
-        previewAudioPlayer.playAdhan(() -> {
-            SwingUtilities.invokeLater(this::stopAdhanPreview);
-        });
+        // À la fin de l'Adhan, on remet le bouton à son état normal
+        previewAudioPlayer.playAdhan(() -> stopAdhanPreview());
 
-        if (adhanProgressTimer != null) adhanProgressTimer.stop();
+        // Toutes les 250 ms, on fait avancer la barre de progression
+        if (adhanProgressTimer != null) {
+            adhanProgressTimer.stop();
+        }
         adhanProgressTimer = new Timer(250, e -> {
-            if (previewAudioPlayer != null && previewAudioPlayer.isPlaying()) {
-                long posSec = previewAudioPlayer.getMicrosecondPosition() / 1_000_000L;
-                long lenSec = Math.max(1, previewAudioPlayer.getMicrosecondLength() / 1_000_000L);
-                adhanProgressBar.setMaximum((int) lenSec);
-                adhanProgressBar.setValue((int) posSec);
-                adhanProgressBar.setString(String.format("%02d:%02d / %02d:%02d", posSec / 60, posSec % 60, lenSec / 60, lenSec % 60));
+            if (previewAudioPlayer.isPlaying()) {
+                long position = previewAudioPlayer.getMicrosecondPosition() / 1_000_000L; // en secondes
+                long duree = Math.max(1, previewAudioPlayer.getMicrosecondLength() / 1_000_000L);
+                adhanProgressBar.setMaximum((int) duree);
+                adhanProgressBar.setValue((int) position);
+                adhanProgressBar.setString(String.format("%02d:%02d / %02d:%02d",
+                        position / 60, position % 60, duree / 60, duree % 60));
             } else {
                 stopAdhanPreview();
             }
@@ -922,11 +808,13 @@ public class AdminDialog extends JDialog {
         adhanProgressBar.setString("00:00 / 00:31");
     }
 
+    // ---------- Test du microphone ----------
+
     private void toggleMicTest() {
-        if (!isTestingMic) {
-            startMicTest();
-        } else {
+        if (testVoiceDetector != null && testVoiceDetector.isListening()) {
             stopMicTest();
+        } else {
+            startMicTest();
         }
     }
 
@@ -935,49 +823,67 @@ public class AdminDialog extends JDialog {
             testVoiceDetector = new IqamaVoiceDetector();
         }
         testVoiceDetector.setThreshold(thresholdSlider.getValue());
-        testVoiceDetector.setAudioLevelListener((rms, exceeded) -> {
-            micLiveProgressBar.setValue(rms);
-            micLiveProgressBar.setString(I18n.get("mic.active") + rms + (exceeded ? I18n.get("mic.exceeded") : ""));
-            if (exceeded) {
-                micLiveProgressBar.setForeground(new Color(220, 53, 69));
-            } else {
-                micLiveProgressBar.setForeground(new Color(40, 167, 69));
-            }
-        });
-        testVoiceDetector.startListening(null);
-        isTestingMic = true;
+        testVoiceDetector.startListening(null); // null : on veut juste mesurer le volume
+
         micTestButton.setText(I18n.get("btn.mic.stop"));
+
+        // Toutes les 100 ms, on lit le dernier niveau sonore et on met la barre à jour
+        if (micLevelTimer != null) {
+            micLevelTimer.stop();
+        }
+        micLevelTimer = new Timer(100, e -> {
+            if (!testVoiceDetector.isListening()) {
+                stopMicTest(); // le micro s'est arrêté tout seul (indisponible, ou voix détectée)
+                return;
+            }
+            int niveau = testVoiceDetector.getLastRms();
+            boolean depasse = niveau >= testVoiceDetector.getThreshold();
+            micLiveProgressBar.setValue(niveau);
+            micLiveProgressBar.setString(I18n.get("mic.active") + niveau + (depasse ? I18n.get("mic.exceeded") : ""));
+            micLiveProgressBar.setForeground(depasse ? new Color(220, 53, 69) : new Color(40, 167, 69));
+        });
+        micLevelTimer.start();
     }
 
     private void stopMicTest() {
-        if (testVoiceDetector != null && isTestingMic) {
+        if (micLevelTimer != null) {
+            micLevelTimer.stop();
+            micLevelTimer = null;
+        }
+        if (testVoiceDetector != null) {
             testVoiceDetector.stopListening();
-            isTestingMic = false;
-            micTestButton.setText(I18n.get("btn.mic.test"));
-            micLiveProgressBar.setValue(0);
-            micLiveProgressBar.setString(I18n.get("mic.inactive"));
+        }
+        micTestButton.setText(I18n.get("btn.mic.test"));
+        micLiveProgressBar.setValue(0);
+        micLiveProgressBar.setString(I18n.get("mic.inactive"));
+    }
+
+    /**
+     * Coupe tous les sons de la fenêtre (Adhan de test et micro de test).
+     */
+    private void stopAllAudio() {
+        if (micLevelTimer != null) {
+            stopMicTest();
+        }
+        if (previewAudioPlayer != null) {
+            previewAudioPlayer.stop();
+        }
+        if (adhanProgressTimer != null) {
+            adhanProgressTimer.stop();
         }
     }
 
-    // ================= BARRE INFÉRIEURE D'ACTIONS =================
+    // ================= Barre du bas : boutons =================
     private JPanel buildBottomButtonsPanel() {
-        JPanel panel = new JPanel(new BorderLayout(10, 0));
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, COLOR_BORDER),
-                new EmptyBorder(12, 16, 14, 16)
-        ));
-        panel.setBackground(Color.WHITE);
-
-        // Bouton simulation Adhan & Iqama
+        // Simuler un Adhan complet pour tester l'installation
         JButton simButton = new JButton(I18n.get("btn.simulate"));
         simButton.setToolTipText(I18n.get("btn.simulate.tip"));
-        simButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        simButton.setFont(Polices.texte(Font.BOLD, 13));
         simButton.setForeground(COLOR_CRIMSON_DARK);
         simButton.setBackground(new Color(254, 243, 244));
         simButton.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(COLOR_CRIMSON_DARK, 1, true),
-                BorderFactory.createEmptyBorder(7, 14, 7, 14)
-        ));
+                BorderFactory.createEmptyBorder(7, 14, 7, 14)));
         simButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         simButton.addActionListener(e -> {
             if (prayerStateController != null) {
@@ -987,139 +893,168 @@ public class AdminDialog extends JDialog {
             }
         });
 
-        // Bouton Restaurer par défaut
         JButton defaultsButton = new JButton(I18n.get("btn.defaults"));
-        defaultsButton.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        defaultsButton.setFont(Polices.texte(Font.PLAIN, 13));
         defaultsButton.addActionListener(e -> resetToDefaults());
 
-        JPanel leftActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 0));
-        leftActions.setOpaque(false);
-        leftActions.add(simButton);
-        leftActions.add(defaultsButton);
+        JPanel boutonsGauche = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 0));
+        boutonsGauche.setOpaque(false);
+        boutonsGauche.add(simButton);
+        boutonsGauche.add(defaultsButton);
 
-        // Boutons Enregistrer et Annuler
+        // Annuler et Enregistrer
         JButton cancelButton = new JButton(I18n.get("btn.cancel"));
-        cancelButton.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        cancelButton.setFont(Polices.texte(Font.PLAIN, 13));
         cancelButton.addActionListener(e -> {
             stopAllAudio();
             dispose();
         });
 
         JButton saveButton = new JButton("✓ " + I18n.get("btn.save"));
-        saveButton.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        saveButton.setBackground(new Color(34, 139, 34));
+        saveButton.setFont(Polices.texte(Font.BOLD, 14));
+        saveButton.setBackground(COLOR_GREEN);
         saveButton.setForeground(Color.WHITE);
         saveButton.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(25, 110, 25), 1, true),
-                BorderFactory.createEmptyBorder(7, 18, 7, 18)
-        ));
+                BorderFactory.createEmptyBorder(7, 18, 7, 18)));
         saveButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         saveButton.addActionListener(e -> saveAndApply());
 
-        JPanel rightActions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 10, 0));
-        rightActions.setOpaque(false);
-        rightActions.add(cancelButton);
-        rightActions.add(saveButton);
+        JPanel boutonsDroite = new JPanel(new FlowLayout(FlowLayout.TRAILING, 10, 0));
+        boutonsDroite.setOpaque(false);
+        boutonsDroite.add(cancelButton);
+        boutonsDroite.add(saveButton);
 
-        panel.add(leftActions, BorderLayout.LINE_START);
-        panel.add(rightActions, BorderLayout.LINE_END);
+        JPanel panel = new JPanel(new BorderLayout(10, 0));
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, COLOR_BORDER),
+                new EmptyBorder(12, 16, 14, 16)));
+        panel.setBackground(Color.WHITE);
+        panel.add(boutonsGauche, BorderLayout.LINE_START);
+        panel.add(boutonsDroite, BorderLayout.LINE_END);
         return panel;
     }
 
     private void resetToDefaults() {
-        int resp = JOptionPane.showConfirmDialog(this,
-                I18n.get("msg.reset.confirm"),
-                I18n.get("msg.reset.title"),
-                JOptionPane.YES_NO_OPTION);
-        if (resp == JOptionPane.YES_OPTION) {
+        int reponse = JOptionPane.showConfirmDialog(this,
+                I18n.get("msg.reset.confirm"), I18n.get("msg.reset.title"), JOptionPane.YES_NO_OPTION);
+        if (reponse == JOptionPane.YES_OPTION) {
             configManager.initDefaults();
             configManager.save();
-            mainFrame.reloadUI(configManager);
+            mainFrame.reloadUI();
             buildUI();
         }
     }
 
+    /**
+     * Copie les valeurs de tous les champs dans le ConfigManager, enregistre, et met l'écran à jour.
+     */
     private void saveAndApply() {
         stopAllAudio();
 
-        // 1. Langue
-        String selectedLang = (langComboBox.getSelectedIndex() == 0) ? I18n.LANG_AR : I18n.LANG_FR;
-        configManager.setAppLanguage(selectedLang);
-        I18n.setLanguage(selectedLang);
+        // Langue
+        configManager.setAppLanguage(langComboBox.getSelectedIndex() == 0 ? I18n.LANG_AR : I18n.LANG_FR);
 
-        // 2. Mosquée & Textes
+        // Onglet 1 : mosquée et textes
         configManager.setMosqueName(mosqueNameField.getText().trim());
         configManager.setQuranVerse(quranVerseField.getText().trim());
         configManager.setWeatherTemp(weatherTempField.getText().trim());
         configManager.setWeatherMinMax(weatherMinMaxField.getText().trim());
+        configManager.setAnnouncementText(announcementArea.getText().trim());
 
-        // 3. Horaires & Calendrier
-        String selectedCsv = (String) csvFilesCombo.getSelectedItem();
-        if (selectedCsv != null && !selectedCsv.equals(configManager.getCityCsv())) {
-            configManager.setCityCsv(selectedCsv);
-            File newCsvFile = new File("resources/horaires", selectedCsv);
-            scheduleLoader.loadFromFile(newCsvFile);
+        // Onglet 2 : si la ville a changé, on recharge le fichier d'horaires
+        String csvChoisi = (String) csvFilesCombo.getSelectedItem();
+        if (csvChoisi != null && !csvChoisi.equals(configManager.getCityCsv())) {
+            configManager.setCityCsv(csvChoisi);
+            scheduleLoader.loadFromFile(new File("resources/horaires", csvChoisi));
             timeCheckService.refreshTodayTimes();
         }
-
         configManager.setHijriAdjustment((Integer) hijriSpinner.getValue());
         configManager.setDuhaOffset((Integer) duhaOffsetSpinner.getValue());
         configManager.setClock24h(clock24Radio.isSelected());
-        configManager.setAnnouncementText(announcementArea.getText().trim());
 
-        // 4. Minuteurs d'Iqama
-        configManager.setIqamaFajr((Integer) fajrSpinner.getValue());
-        configManager.setIqamaDohr((Integer) dohrSpinner.getValue());
-        configManager.setIqamaAsr((Integer) asrSpinner.getValue());
-        configManager.setIqamaMaghrib((Integer) maghribSpinner.getValue());
-        configManager.setIqamaIcha((Integer) ichaSpinner.getValue());
+        // Onglet 3 : minuteurs d'Iqama
+        for (int i = 0; i < iqamaSpinners.length; i++) {
+            configManager.setIqamaMinutes(DailyPrayerTimes.MANDATORY_NAMES[i], (Integer) iqamaSpinners[i].getValue());
+        }
 
-        // 5. Microphone
+        // Onglet 4 : microphone
         configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
         configManager.setVoiceThreshold(thresholdSlider.getValue());
 
-        // 6. Sauvegarde et Rafraîchissement
+        // Enregistrement dans le fichier + rafraîchissement du tableau de bord
         configManager.save();
-        mainFrame.reloadUI(configManager);
+        mainFrame.reloadUI();
 
         JOptionPane.showMessageDialog(this,
-                I18n.get("msg.saved.body"),
-                I18n.get("msg.saved.title"),
-                JOptionPane.INFORMATION_MESSAGE);
-
+                I18n.get("msg.saved.body"), I18n.get("msg.saved.title"), JOptionPane.INFORMATION_MESSAGE);
         dispose();
     }
 
-    // ================= UTILITAIRES DE DESIGN =================
+    // ================= Outils pour construire l'interface =================
+
+    /**
+     * Une page d'onglet vide : une colonne où on empile des cartes.
+     */
+    private JPanel creerPageOnglet() {
+        JPanel page = new JPanel();
+        page.setLayout(new BoxLayout(page, BoxLayout.Y_AXIS));
+        page.setBorder(new EmptyBorder(16, 20, 16, 20));
+        page.setBackground(COLOR_BG_LIGHT);
+        return page;
+    }
+
+    /**
+     * Une carte : un rectangle blanc avec un titre. On choisit son layout après l'avoir créée.
+     */
     private JPanel createCardPanel(String title) {
-        JPanel p = new JPanel();
-        p.setBackground(Color.WHITE);
-        Border lineBorder = BorderFactory.createLineBorder(COLOR_BORDER, 1, true);
-        TitledBorder tb = BorderFactory.createTitledBorder(lineBorder, " " + title + " ");
-        tb.setTitleFont(new Font("Segoe UI", Font.BOLD, 13));
-        tb.setTitleColor(COLOR_CRIMSON_DARK);
-        p.setBorder(BorderFactory.createCompoundBorder(tb, new EmptyBorder(10, 14, 10, 14)));
-        return p;
+        JPanel carte = new JPanel();
+        carte.setBackground(Color.WHITE);
+        Border contour = BorderFactory.createLineBorder(COLOR_BORDER, 1, true);
+        TitledBorder bordureTitre = BorderFactory.createTitledBorder(contour, " " + title + " ");
+        bordureTitre.setTitleFont(Polices.texte(Font.BOLD, 13));
+        bordureTitre.setTitleColor(COLOR_CRIMSON_DARK);
+        carte.setBorder(BorderFactory.createCompoundBorder(bordureTitre, new EmptyBorder(10, 14, 10, 14)));
+        return carte;
     }
 
     private JButton createMiniButton(String text) {
-        JButton b = new JButton(text);
-        b.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        b.setBackground(new Color(245, 246, 248));
-        b.setBorder(BorderFactory.createCompoundBorder(
+        JButton bouton = new JButton(text);
+        bouton.setFont(Polices.texte(Font.PLAIN, 12));
+        bouton.setBackground(new Color(245, 246, 248));
+        bouton.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
-                BorderFactory.createEmptyBorder(3, 8, 3, 8)
-        ));
-        b.setFocusPainted(false);
-        b.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        return b;
+                BorderFactory.createEmptyBorder(3, 8, 3, 8)));
+        bouton.setFocusPainted(false);
+        bouton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        return bouton;
     }
 
-    private GridBagConstraints createGbc() {
-        GridBagConstraints g = new GridBagConstraints();
-        g.insets = new Insets(6, 6, 6, 6);
-        g.fill = GridBagConstraints.HORIZONTAL;
-        g.anchor = GridBagConstraints.LINE_START;
-        return g;
+    /**
+     * Les réglages de base d'une cellule de GridBagLayout (marges, étirement horizontal).
+     */
+    private GridBagConstraints creerContraintes() {
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(6, 6, 6, 6);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.anchor = GridBagConstraints.LINE_START;
+        return c;
+    }
+
+    /**
+     * Ajoute une ligne "texte | composant" dans une carte qui utilise un GridBagLayout.
+     * @param poidsTexte la part de largeur prise par le texte (0.25 = un quart, le reste va au composant)
+     */
+    private void ajouterLigne(JPanel carte, int ligne, String texte, JComponent composant, double poidsTexte) {
+        GridBagConstraints c = creerContraintes();
+        c.gridy = ligne;
+
+        c.gridx = 0;
+        c.weightx = poidsTexte;
+        carte.add(new JLabel(texte), c);
+
+        c.gridx = 1;
+        c.weightx = 1 - poidsTexte;
+        carte.add(composant, c);
     }
 }

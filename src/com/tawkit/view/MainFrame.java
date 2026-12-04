@@ -4,7 +4,6 @@ import com.tawkit.controller.AdminDialog;
 import com.tawkit.controller.PrayerStateController;
 import com.tawkit.model.ConfigManager;
 import com.tawkit.model.CsvScheduleLoader;
-import com.tawkit.model.DailyPrayerTimes;
 import com.tawkit.model.I18n;
 import com.tawkit.model.TimeCheckService;
 
@@ -18,19 +17,22 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
-import javax.swing.SwingUtilities;
 
 /**
- * Conteneur Plein Écran & CardLayout de l'application Tawkit.
- * Géré par le Membre 2.
+ * La fenêtre principale, en plein écran. Elle contient deux "cartes" empilées
+ * dont une seule est visible à la fois (c'est le rôle du CardLayout) :
+ *  - le tableau de bord (DashboardPanel)
+ *  - l'écran noir d'attente de l'Iqama (BlackScreenPanel)
+ *
+ * Raccourcis clavier :  F12 = administration,  F11 = plein écran / fenêtre,  Échap = quitter.
  */
-public class MainFrame extends JFrame implements TimeCheckService.PrayerTimeListener {
+public class MainFrame extends JFrame {
 
-    public static final String VIEW_DASHBOARD = "DASHBOARD";
-    public static final String VIEW_BLACK_SCREEN = "BLACK_SCREEN";
+    private static final String VUE_DASHBOARD = "DASHBOARD";
+    private static final String VUE_BLACK_SCREEN = "BLACK_SCREEN";
 
-    private final CardLayout cardLayout;
-    private final JPanel cardsPanel;
+    private final CardLayout cardLayout = new CardLayout();
+    private final JPanel cardsPanel = new JPanel(cardLayout);
     private final DashboardPanel dashboardPanel;
     private final BlackScreenPanel blackScreenPanel;
 
@@ -48,94 +50,87 @@ public class MainFrame extends JFrame implements TimeCheckService.PrayerTimeList
         this.scheduleLoader = scheduleLoader;
         this.timeCheckService = timeCheckService;
 
-        // Configuration Plein Écran
+        // Plein écran sans bordure
         setUndecorated(true);
         setExtendedState(JFrame.MAXIMIZED_BOTH);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-        cardLayout = new CardLayout();
-        cardsPanel = new JPanel(cardLayout);
-
-        // 1. Initialisation des horaires
-        DailyPrayerTimes todayTimes = timeCheckService.getTodayTimes();
-
-        // 2. Création des vues
-        dashboardPanel = new DashboardPanel(configManager, todayTimes, timeCheckService);
+        // Les deux écrans
+        dashboardPanel = new DashboardPanel(configManager, timeCheckService.getTodayTimes(), timeCheckService);
+        dashboardPanel.setMainFrame(this);
         blackScreenPanel = new BlackScreenPanel();
 
-        // Clic sur le menu hamburger ouvre l'Admin
-        dashboardPanel.setOnMenuClickListener(this::openAdminDialog);
-
-        cardsPanel.add(dashboardPanel, VIEW_DASHBOARD);
-        cardsPanel.add(blackScreenPanel, VIEW_BLACK_SCREEN);
-
+        cardsPanel.add(dashboardPanel, VUE_DASHBOARD);
+        cardsPanel.add(blackScreenPanel, VUE_BLACK_SCREEN);
         getContentPane().add(cardsPanel, BorderLayout.CENTER);
 
-        // Enregistrement des raccourcis clavier globaux
-        setupKeyBindings();
-
-        // Écoute des notifications de TimeCheckService
-        timeCheckService.addListener(this);
-
-        // Mettre en surbrillance la prochaine prière
-        dashboardPanel.highlightNextPrayer(timeCheckService.getCurrentNextPrayer());
+        ajouterRaccourcis();
     }
 
+    /**
+     * Indique le contrôleur (appelé dans Main, une fois que tout est créé).
+     */
     public void setPrayerStateController(PrayerStateController controller) {
         this.prayerStateController = controller;
+        blackScreenPanel.setPrayerStateController(controller);
     }
 
-    private void setupKeyBindings() {
-        JPanel root = (JPanel) getContentPane();
+    // ================= Raccourcis clavier =================
+    private void ajouterRaccourcis() {
+        JPanel racine = (JPanel) getContentPane();
 
-        // ECHAP : Quitter l'application
-        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "exit_app");
-        root.getActionMap().put("exit_app", new AbstractAction() {
+        // Échap : quitter (avec confirmation)
+        ajouterRaccourci(racine, KeyEvent.VK_ESCAPE, "exit_app", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                int resp = JOptionPane.showConfirmDialog(
-                        MainFrame.this,
-                        I18n.get("msg.exit.confirm"),
-                        I18n.get("msg.exit.title"),
-                        JOptionPane.YES_NO_OPTION,
-                        JOptionPane.QUESTION_MESSAGE
-                );
-                if (resp == JOptionPane.YES_OPTION) {
+                int reponse = JOptionPane.showConfirmDialog(MainFrame.this,
+                        I18n.get("msg.exit.confirm"), I18n.get("msg.exit.title"),
+                        JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+                if (reponse == JOptionPane.YES_OPTION) {
                     System.exit(0);
                 }
             }
         });
 
-        // F12 : Ouvrir l'écran d'administration
-        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
-                KeyStroke.getKeyStroke(KeyEvent.VK_F12, 0), "open_admin");
-        root.getActionMap().put("open_admin", new AbstractAction() {
+        // F12 : ouvrir l'administration
+        ajouterRaccourci(racine, KeyEvent.VK_F12, "open_admin", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 openAdminDialog();
             }
         });
 
-        // F11 : Basculer Plein écran / Fenêtré
-        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
-                KeyStroke.getKeyStroke(KeyEvent.VK_F11, 0), "toggle_fullscreen");
-        root.getActionMap().put("toggle_fullscreen", new AbstractAction() {
+        // F11 : basculer entre plein écran et fenêtre normale
+        ajouterRaccourci(racine, KeyEvent.VK_F11, "toggle_fullscreen", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                dispose();
-                boolean isUndecorated = isUndecorated();
-                setUndecorated(!isUndecorated);
-                if (!isUndecorated) {
-                    setExtendedState(JFrame.MAXIMIZED_BOTH);
-                } else {
-                    setSize(1280, 800);
-                    setLocationRelativeTo(null);
-                }
-                setVisible(true);
+                basculerPleinEcran();
             }
         });
     }
+
+    /**
+     * Associe une touche à une action : quand on appuie sur la touche, l'action s'exécute.
+     */
+    private void ajouterRaccourci(JPanel racine, int touche, String nom, AbstractAction action) {
+        racine.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(touche, 0), nom);
+        racine.getActionMap().put(nom, action);
+    }
+
+    private void basculerPleinEcran() {
+        boolean etaitPleinEcran = isUndecorated();
+        dispose(); // il faut fermer la fenêtre pour pouvoir changer ses bordures
+        setUndecorated(!etaitPleinEcran);
+        if (etaitPleinEcran) {
+            setSize(1280, 800); // on passe en fenêtre normale
+            setLocationRelativeTo(null);
+        } else {
+            setExtendedState(JFrame.MAXIMIZED_BOTH);
+        }
+        setVisible(true);
+    }
+
+    // ================= Changement d'écran =================
 
     public void openAdminDialog() {
         if (adminDialog == null) {
@@ -146,49 +141,19 @@ public class MainFrame extends JFrame implements TimeCheckService.PrayerTimeList
     }
 
     public void showBlackScreen() {
-        SwingUtilities.invokeLater(() -> {
-            blackScreenPanel.reset();
-            cardLayout.show(cardsPanel, VIEW_BLACK_SCREEN);
-            System.out.println("[MainFrame] Affichage basculé sur BLACK_SCREEN.");
-        });
+        blackScreenPanel.reset();
+        cardLayout.show(cardsPanel, VUE_BLACK_SCREEN);
     }
 
     public void showDashboard() {
-        SwingUtilities.invokeLater(() -> {
-            cardLayout.show(cardsPanel, VIEW_DASHBOARD);
-            System.out.println("[MainFrame] Affichage basculé sur DASHBOARD.");
-        });
+        cardLayout.show(cardsPanel, VUE_DASHBOARD);
     }
 
+    /**
+     * Met le tableau de bord à jour après un enregistrement dans l'administration.
+     */
     public void reloadUI() {
-        reloadUI(configManager);
-    }
-
-    public void reloadUI(ConfigManager config) {
-        SwingUtilities.invokeLater(() -> {
-            DailyPrayerTimes times = timeCheckService.getTodayTimes();
-            dashboardPanel.reloadUI(config, times);
-            dashboardPanel.highlightNextPrayer(timeCheckService.getCurrentNextPrayer());
-            System.out.println("[MainFrame] UI rafraîchie avec succès.");
-        });
-    }
-
-    @Override
-    public void onPrayerTimeReached(String prayerName) {
-    }
-
-    @Override
-    public void onNextPrayerChanged(String nextPrayerName, java.time.LocalTime nextPrayerTime) {
-        SwingUtilities.invokeLater(() -> dashboardPanel.highlightNextPrayer(nextPrayerName));
-    }
-
-    @Override
-    public void onScheduleUpdated(DailyPrayerTimes todayTimes) {
-        SwingUtilities.invokeLater(() -> dashboardPanel.updatePrayerTimes(todayTimes));
-    }
-
-    public DashboardPanel getDashboardPanel() {
-        return dashboardPanel;
+        dashboardPanel.reloadUI();
     }
 
     public BlackScreenPanel getBlackScreenPanel() {

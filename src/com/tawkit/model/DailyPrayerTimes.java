@@ -1,18 +1,14 @@
 package com.tawkit.model;
 
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
 
 /**
- * Représente les horaires de prière d'une journée avec support bilingue et calcul du Duha.
- * Géré par le Membre 1.
+ * Les horaires de prière d'UNE journée : Fajr, Chourouq (lever du soleil), Dohr, Asr, Maghrib, Icha.
+ * Cette classe ne fait que stocker les 6 heures (c'est un simple "conteneur de données").
  */
 public class DailyPrayerTimes {
 
+    // Les noms des prières (utilisés partout dans le programme)
     public static final String FAJR = "Fajr";
     public static final String CHOUROUQ = "Chourouq";
     public static final String DOHR = "Dohr";
@@ -20,18 +16,15 @@ public class DailyPrayerTimes {
     public static final String MAGHRIB = "Maghrib";
     public static final String ICHA = "Icha";
 
-    public static final List<String> ALL_NAMES = Collections.unmodifiableList(
-            Arrays.asList(FAJR, CHOUROUQ, DOHR, ASR, MAGHRIB, ICHA)
-    );
+    // Les 5 prières obligatoires, dans l'ordre de la journée (Chourouq n'est pas une prière)
+    public static final String[] MANDATORY_NAMES = { FAJR, DOHR, ASR, MAGHRIB, ICHA };
 
-    public static final List<String> MANDATORY_NAMES = Collections.unmodifiableList(
-            Arrays.asList(FAJR, DOHR, ASR, MAGHRIB, ICHA)
-    );
+    // Les mêmes 5 prières, dans l'ordre d'affichage de droite à gauche (écran en arabe)
+    public static final String[] FIVE_PRAYERS_RTL = { ICHA, MAGHRIB, ASR, DOHR, FAJR };
 
-    // Ordre des 5 prières pour l'affichage des arches (de droite à gauche : Fajr -> Dohr -> Asr -> Maghrib -> Icha)
-    public static final List<String> FIVE_PRAYERS_RTL = Collections.unmodifiableList(
-            Arrays.asList(ICHA, MAGHRIB, ASR, DOHR, FAJR)
-    );
+    // Tableaux "parallèles" : NOMS[i] correspond à NOMS_ARABES[i]
+    private static final String[] NOMS = { FAJR, CHOUROUQ, DOHR, ASR, MAGHRIB, ICHA };
+    private static final String[] NOMS_ARABES = { "الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء" };
 
     private final LocalTime fajr;
     private final LocalTime chourouq;
@@ -42,12 +35,12 @@ public class DailyPrayerTimes {
 
     public DailyPrayerTimes(LocalTime fajr, LocalTime chourouq, LocalTime dohr,
                             LocalTime asr, LocalTime maghrib, LocalTime icha) {
-        this.fajr = Objects.requireNonNull(fajr, "Fajr ne peut pas être null");
-        this.chourouq = Objects.requireNonNull(chourouq, "Chourouq ne peut pas être null");
-        this.dohr = Objects.requireNonNull(dohr, "Dohr ne peut pas être null");
-        this.asr = Objects.requireNonNull(asr, "Asr ne peut pas être null");
-        this.maghrib = Objects.requireNonNull(maghrib, "Maghrib ne peut pas être null");
-        this.icha = Objects.requireNonNull(icha, "Icha ne peut pas être null");
+        this.fajr = fajr;
+        this.chourouq = chourouq;
+        this.dohr = dohr;
+        this.asr = asr;
+        this.maghrib = maghrib;
+        this.icha = icha;
     }
 
     public LocalTime getFajr() {
@@ -56,17 +49,6 @@ public class DailyPrayerTimes {
 
     public LocalTime getChourouq() {
         return chourouq;
-    }
-
-    /**
-     * L'heure du Duha commence traditionnellement après le lever du soleil (Chourouq).
-     */
-    public LocalTime getDuha(int offsetMinutes) {
-        return chourouq.plusMinutes(Math.max(5, offsetMinutes));
-    }
-
-    public LocalTime getDuha() {
-        return getDuha(15);
     }
 
     public LocalTime getDohr() {
@@ -86,43 +68,47 @@ public class DailyPrayerTimes {
     }
 
     /**
-     * Retourne l'heure correspondant au nom de la prière (insensible à la casse).
+     * L'heure du Duha = quelques minutes après le Chourouq (au minimum 5 minutes).
      */
-    public LocalTime getTime(String prayerName) {
-        if (prayerName == null) return null;
-        String normalized = prayerName.trim().toLowerCase();
-        return switch (normalized) {
-            case "fajr" -> fajr;
-            case "chourouq", "shurouq", "sunrise" -> chourouq;
-            case "duha", "doha" -> getDuha();
-            case "dohr", "dhuhr", "zuhr" -> dohr;
-            case "asr" -> asr;
-            case "maghrib", "maghreb" -> maghrib;
-            case "icha", "isha" -> icha;
-            default -> null;
-        };
+    public LocalTime getDuha(int offsetMinutes) {
+        return chourouq.plusMinutes(Math.max(5, offsetMinutes));
     }
 
+    public LocalTime getDuha() {
+        return getDuha(15);
+    }
+
+    /**
+     * Retourne l'heure d'une prière à partir de son nom (majuscules/minuscules ignorées).
+     * Retourne null si le nom est inconnu.
+     */
+    public LocalTime getTime(String prayerName) {
+        if (FAJR.equalsIgnoreCase(prayerName)) return fajr;
+        if (CHOUROUQ.equalsIgnoreCase(prayerName)) return chourouq;
+        if (DOHR.equalsIgnoreCase(prayerName)) return dohr;
+        if (ASR.equalsIgnoreCase(prayerName)) return asr;
+        if (MAGHRIB.equalsIgnoreCase(prayerName)) return maghrib;
+        if (ICHA.equalsIgnoreCase(prayerName)) return icha;
+        return null;
+    }
+
+    /**
+     * Retourne le nom arabe d'une prière (ex : "Dohr" -> "الظهر").
+     * Si le nom est inconnu, on retourne le nom tel quel.
+     */
     public static String getArabicName(String prayerName) {
         if (prayerName == null) return "";
-        String normalized = prayerName.trim().toLowerCase();
-        return switch (normalized) {
-            case "fajr" -> "الفجر";
-            case "chourouq", "shurouq", "sunrise" -> "الشروق";
-            case "duha", "doha" -> "الضحى";
-            case "dohr", "dhuhr", "zuhr" -> "الظهر";
-            case "asr" -> "العصر";
-            case "maghrib", "maghreb" -> "المغرب";
-            case "icha", "isha" -> "العشاء";
-            default -> prayerName;
-        };
+        for (int i = 0; i < NOMS.length; i++) {
+            if (NOMS[i].equalsIgnoreCase(prayerName)) {
+                return NOMS_ARABES[i];
+            }
+        }
+        return prayerName;
     }
 
     @Override
     public String toString() {
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("HH:mm");
-        return String.format("DailyPrayerTimes[Fajr=%s, Chourouq=%s, Dohr=%s, Asr=%s, Maghrib=%s, Icha=%s]",
-                fajr.format(fmt), chourouq.format(fmt), dohr.format(fmt),
-                asr.format(fmt), maghrib.format(fmt), icha.format(fmt));
+        return "DailyPrayerTimes[Fajr=" + fajr + ", Chourouq=" + chourouq + ", Dohr=" + dohr
+                + ", Asr=" + asr + ", Maghrib=" + maghrib + ", Icha=" + icha + "]";
     }
 }

@@ -1,358 +1,219 @@
 package com.tawkit.model;
 
+import com.tawkit.controller.PrayerStateController;
+
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.chrono.HijrahChronology;
 import java.time.chrono.HijrahDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.CopyOnWriteArrayList;
 import javax.swing.Timer;
 
 /**
- * Service de détection de l'heure, calendrier bilingue (Arabe / Grégorien)
- * et calcul du compte à rebours vers le prochain événement (Prière ou Chourouq).
- * Géré par le Membre 1.
+ * Surveille l'heure : chaque seconde, elle vérifie si une prière commence.
+ * Si c'est le cas, elle prévient le PrayerStateController qui lance l'Adhan.
+ *
+ * Elle fournit aussi à l'écran : les horaires du jour, la prochaine prière,
+ * le temps restant et la date (grégorienne + hégirienne).
  */
 public class TimeCheckService {
 
-    public interface PrayerTimeListener {
-        void onPrayerTimeReached(String prayerName);
-        void onNextPrayerChanged(String nextPrayerName, LocalTime nextPrayerTime);
-        void onScheduleUpdated(DailyPrayerTimes todayTimes);
+    /**
+     * Le prochain événement de la journée (une prière ou le lever du soleil).
+     */
+    public static class NextEventInfo {
+        public final String name;            // ex : "Dohr"
+        public final String label;           // ex : "Temps restant : Dohr"
+        public final long remainingSeconds;  // nombre de secondes avant l'événement
+
+        public NextEventInfo(String name, String label, long remainingSeconds) {
+            this.name = name;
+            this.label = label;
+            this.remainingSeconds = remainingSeconds;
+        }
     }
+
+    // Les 6 événements de la journée, dans l'ordre, avec leur texte "temps restant"
+    private static final String[] EVENEMENTS = {
+        DailyPrayerTimes.FAJR, DailyPrayerTimes.CHOUROUQ, DailyPrayerTimes.DOHR,
+        DailyPrayerTimes.ASR, DailyPrayerTimes.MAGHRIB, DailyPrayerTimes.ICHA
+    };
+    private static final String[] LABELS_AR = {
+        "المتبقي لصلاة الفجر", "المتبقي لشروق", "المتبقي لصلاة الظهر",
+        "المتبقي لصلاة العصر", "المتبقي لصلاة المغرب", "المتبقي لصلاة العشاء"
+    };
+    private static final String[] LABELS_FR = {
+        "Temps restant : Fajr", "Temps restant : Shuruq", "Temps restant : Dohr",
+        "Temps restant : Asr", "Temps restant : Maghrib", "Temps restant : Icha"
+    };
+
+    // Noms pour afficher la date (le premier jour de la liste est le lundi)
+    private static final String[] JOURS_AR = { "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد" };
+    private static final String[] MOIS_HIJRI_AR = {
+        "محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة",
+        "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"
+    };
+    private static final String[] MOIS_HIJRI_FR = {
+        "Mouharram", "Safar", "Rabi' al-Awwal", "Rabi' ath-Thani", "Joumada al-Oula", "Joumada ath-Thania",
+        "Rajab", "Cha'bane", "Ramadan", "Chawwal", "Dhou al-Qi'da", "Dhou al-Hijja"
+    };
 
     private final ConfigManager configManager;
     private final CsvScheduleLoader scheduleLoader;
-    private final List<PrayerTimeListener> listeners = new CopyOnWriteArrayList<>();
+    private PrayerStateController stateController; // à qui on dit "lance l'Adhan !"
 
     private DailyPrayerTimes todayTimes;
     private LocalDate currentDate;
-    private String currentNextPrayer = "";
-    private String lastTriggeredPrayer = null;
-    private int lastTriggeredMinute = -1;
-
-    private Timer tickerTimer;
+    private String dernierDeclenchement = ""; // pour ne pas lancer deux fois l'Adhan dans la même minute
 
     public TimeCheckService(ConfigManager configManager, CsvScheduleLoader scheduleLoader) {
         this.configManager = configManager;
         this.scheduleLoader = scheduleLoader;
-        this.currentDate = LocalDate.now();
         refreshTodayTimes();
     }
 
     /**
-     * Démarre la vérification seconde par seconde.
+     * Indique quel contrôleur doit lancer l'Adhan (appelé une fois, dans Main).
+     */
+    public void setStateController(PrayerStateController stateController) {
+        this.stateController = stateController;
+    }
+
+    /**
+     * Démarre la surveillance : toutes les secondes, on regarde l'heure.
      */
     public void start() {
-        if (tickerTimer != null && tickerTimer.isRunning()) {
-            return;
-        }
-
-        tickerTimer = new Timer(1000, e -> checkCurrentTime(LocalTime.now()));
-        tickerTimer.setInitialDelay(0);
-        tickerTimer.start();
-        System.out.println("[TimeCheckService] Surveillance temporelle démarrée.");
+        Timer minuteur = new Timer(1000, e -> checkCurrentTime(LocalTime.now()));
+        minuteur.setInitialDelay(0);
+        minuteur.start();
     }
 
-    public void stop() {
-        if (tickerTimer != null) {
-            tickerTimer.stop();
-        }
-    }
-
-    public synchronized void refreshTodayTimes() {
-        this.currentDate = LocalDate.now();
-        this.todayTimes = scheduleLoader.getTodaySchedule();
-        System.out.println("[TimeCheckService] Horaires du jour chargés : " + todayTimes);
-        for (PrayerTimeListener l : listeners) {
-            l.onScheduleUpdated(todayTimes);
-        }
-        updateNextPrayer(LocalTime.now());
+    /**
+     * (Re)charge les horaires d'aujourd'hui depuis le fichier CSV.
+     */
+    public void refreshTodayTimes() {
+        currentDate = LocalDate.now();
+        todayTimes = scheduleLoader.getTodaySchedule();
     }
 
     public DailyPrayerTimes getTodayTimes() {
-        if (todayTimes == null) {
-            refreshTodayTimes();
-        }
         return todayTimes;
     }
 
     /**
-     * Vérifie chaque seconde l'heure actuelle par rapport aux 5 prières obligatoires.
+     * Vérifie si une des 5 prières obligatoires commence maintenant.
+     * Appelée chaque seconde.
      */
     public void checkCurrentTime(LocalTime now) {
-        LocalDate today = LocalDate.now();
-        if (!today.equals(currentDate)) {
-            currentDate = today;
+        // Si on a passé minuit, on charge les horaires du nouveau jour
+        if (!LocalDate.now().equals(currentDate)) {
             refreshTodayTimes();
         }
 
-        updateNextPrayer(now);
-
-        if (todayTimes == null) return;
-
-        int currentMinuteOfDay = now.getHour() * 60 + now.getMinute();
-
-        if (currentMinuteOfDay != lastTriggeredMinute) {
-            lastTriggeredPrayer = null;
+        // On déclenche seulement dans les 5 premières secondes de la minute de la prière.
+        // (Pas uniquement à la seconde 00 : si le minuteur a une petite seconde de retard,
+        // on ne veut pas rater l'Adhan.)
+        if (now.getSecond() >= 5) {
+            return;
         }
 
         for (String prayer : DailyPrayerTimes.MANDATORY_NAMES) {
-            LocalTime prayerTime = todayTimes.getTime(prayer);
-            if (prayerTime != null) {
-                boolean isExactMinute = (now.getHour() == prayerTime.getHour() && now.getMinute() == prayerTime.getMinute());
-                boolean isSecondZero = (now.getSecond() == 0);
+            LocalTime heurePriere = todayTimes.getTime(prayer);
+            boolean memeMinute = (now.getHour() == heurePriere.getHour() && now.getMinute() == heurePriere.getMinute());
+            String cle = LocalDate.now() + " " + prayer; // ex : "2026-12-04 Dohr"
 
-                if (isExactMinute && isSecondZero && !prayer.equalsIgnoreCase(lastTriggeredPrayer)) {
-                    lastTriggeredPrayer = prayer;
-                    lastTriggeredMinute = currentMinuteOfDay;
-                    System.out.println("[TimeCheckService] *** HEURE DE PRIÈRE ATTEINTE : " + prayer + " à " + now + " ***");
-                    notifyPrayerReached(prayer);
-                    break;
+            if (memeMinute && !cle.equals(dernierDeclenchement)) {
+                dernierDeclenchement = cle;
+                System.out.println("[TimeCheckService] Heure de prière atteinte : " + prayer);
+                if (stateController != null) {
+                    stateController.startAdhanSequence(prayer);
                 }
+                return;
             }
         }
     }
 
     /**
-     * Détermine la prochaine prière obligatoire du jour (ou Fajr du lendemain).
+     * La prochaine prière obligatoire (ou Fajr si toutes les prières du jour sont passées).
      */
-    public String updateNextPrayer(LocalTime now) {
-        if (todayTimes == null) return DailyPrayerTimes.FAJR;
-
-        String nextPrayer = null;
-        LocalTime nextTime = null;
-
-        for (String prayer : DailyPrayerTimes.MANDATORY_NAMES) {
-            LocalTime t = todayTimes.getTime(prayer);
-            if (t != null && now.isBefore(t)) {
-                nextPrayer = prayer;
-                nextTime = t;
-                break;
-            }
-        }
-
-        if (nextPrayer == null) {
-            nextPrayer = DailyPrayerTimes.FAJR;
-            nextTime = todayTimes.getFajr();
-        }
-
-        if (!nextPrayer.equals(currentNextPrayer)) {
-            currentNextPrayer = nextPrayer;
-            for (PrayerTimeListener l : listeners) {
-                l.onNextPrayerChanged(nextPrayer, nextTime);
-            }
-        }
-
-        return nextPrayer;
-    }
-
     public String getCurrentNextPrayer() {
-        return currentNextPrayer;
+        LocalTime now = LocalTime.now();
+        for (String prayer : DailyPrayerTimes.MANDATORY_NAMES) {
+            if (now.isBefore(todayTimes.getTime(prayer))) {
+                return prayer;
+            }
+        }
+        return DailyPrayerTimes.FAJR;
     }
 
     /**
-     * Détermine le tout prochain événement (Prière ou Lever du soleil / Chourouq)
-     * pour le widget de compte à rebours circulaire en haut à droite.
+     * Le prochain événement (prière ou lever du soleil) et le temps qu'il reste.
+     * Sert au compte à rebours circulaire en haut à droite de l'écran.
      */
-    public record NextEventInfo(String name, String arabicLabel, LocalTime targetTime, long remainingSeconds) {}
-
     public NextEventInfo getNextEvent(LocalTime now) {
-        if (todayTimes == null) {
-            return new NextEventInfo("Fajr", "المتبقي لصلاة الفجر", LocalTime.of(5, 30), 0);
-        }
-
-        // Chronologie complète de la journée : Fajr, Chourouq, Dohr, Asr, Maghrib, Icha
-        String[] sequence = {
-                DailyPrayerTimes.FAJR,
-                DailyPrayerTimes.CHOUROUQ,
-                DailyPrayerTimes.DOHR,
-                DailyPrayerTimes.ASR,
-                DailyPrayerTimes.MAGHRIB,
-                DailyPrayerTimes.ICHA
-        };
-
-        for (String ev : sequence) {
-            LocalTime t = todayTimes.getTime(ev);
-            if (t != null && now.isBefore(t)) {
-                String label;
-                if (I18n.isFrench()) {
-                    label = switch (ev) {
-                        case DailyPrayerTimes.CHOUROUQ -> "Temps restant : Shuruq";
-                        case DailyPrayerTimes.FAJR -> "Temps restant : Fajr";
-                        case DailyPrayerTimes.DOHR -> "Temps restant : Dohr";
-                        case DailyPrayerTimes.ASR -> "Temps restant : Asr";
-                        case DailyPrayerTimes.MAGHRIB -> "Temps restant : Maghrib";
-                        case DailyPrayerTimes.ICHA -> "Temps restant : Icha";
-                        default -> "Prochaine prière";
-                    };
-                } else {
-                    label = switch (ev) {
-                        case DailyPrayerTimes.CHOUROUQ -> "المتبقي لشروق";
-                        case DailyPrayerTimes.FAJR -> "المتبقي لصلاة الفجر";
-                        case DailyPrayerTimes.DOHR -> "المتبقي لصلاة الظهر";
-                        case DailyPrayerTimes.ASR -> "المتبقي لصلاة العصر";
-                        case DailyPrayerTimes.MAGHRIB -> "المتبقي لصلاة المغرب";
-                        case DailyPrayerTimes.ICHA -> "المتبقي لصلاة العشاء";
-                        default -> "المتبقي للصلاة";
-                    };
-                }
-                long secs = Duration.between(now, t).getSeconds();
-                return new NextEventInfo(ev, label, t, secs);
+        for (int i = 0; i < EVENEMENTS.length; i++) {
+            LocalTime heure = todayTimes.getTime(EVENEMENTS[i]);
+            if (now.isBefore(heure)) {
+                long secondes = Duration.between(now, heure).getSeconds();
+                return new NextEventInfo(EVENEMENTS[i], getLabel(i), secondes);
             }
         }
 
-        // Après l'Icha, le prochain événement est le Fajr du lendemain
-        LocalTime fajrTime = todayTimes.getFajr();
-        long secsUntilMidnight = Duration.between(now, LocalTime.MAX).getSeconds() + 1;
-        long secsFromMidnight = Duration.between(LocalTime.MIN, fajrTime).getSeconds();
-        long totalSecs = secsUntilMidnight + secsFromMidnight;
-        String fajrLabel = I18n.isFrench() ? "Temps restant : Fajr" : "المتبقي لصلاة الفجر";
-        return new NextEventInfo(DailyPrayerTimes.FAJR, fajrLabel, fajrTime, totalSecs);
+        // Toutes les heures du jour sont passées : le prochain événement est le Fajr de demain.
+        // Temps restant = (secondes jusqu'à minuit) + (secondes de minuit jusqu'au Fajr)
+        long secondesJusquaMinuit = 24 * 3600 - now.toSecondOfDay();
+        long secondesFajr = todayTimes.getFajr().toSecondOfDay();
+        return new NextEventInfo(DailyPrayerTimes.FAJR, getLabel(0), secondesJusquaMinuit + secondesFajr);
     }
 
-    /**
-     * Retourne le jour de la semaine en arabe (ex: الأربعاء).
-     */
-    public String getArabicDayOfWeek() {
-        int dayOfWeek = LocalDate.now().getDayOfWeek().getValue(); // 1=Lundi, 7=Dimanche
-        return switch (dayOfWeek) {
-            case 1 -> "الإثنين";
-            case 2 -> "الثلاثاء";
-            case 3 -> "الأربعاء";
-            case 4 -> "الخميس";
-            case 5 -> "الجمعة";
-            case 6 -> "السبت";
-            case 7 -> "الأحد";
-            default -> "";
-        };
+    private String getLabel(int index) {
+        return I18n.isFrench() ? LABELS_FR[index] : LABELS_AR[index];
     }
 
-    /**
-     * Retourne le nom du mois hégirien en arabe.
-     */
-    public static String getArabicHijriMonthName(int month) {
-        return switch (month) {
-            case 1 -> "محرم";
-            case 2 -> "صفر";
-            case 3 -> "ربيع الأول";
-            case 4 -> "ربيع الثاني";
-            case 5 -> "جمادى الأولى";
-            case 6 -> "جمادى الآخرة";
-            case 7 -> "رجب";
-            case 8 -> "شعبان";
-            case 9 -> "رمضان";
-            case 10 -> "شوال";
-            case 11 -> "ذو القعدة";
-            case 12 -> "ذو الحجة";
-            default -> "شهر " + month;
-        };
-    }
+    // ================= Dates =================
 
     /**
-     * Retourne la ligne complète de date bilingue identique à la photo :
-     * "الأربعاء 9 شعبان 1447  •  2026 / 01 / 28"
-     */
-    public String getFullArabicDateLine() {
-        int adjustment = configManager.getHijriAdjustment();
-        HijrahDate hijrahDate = HijrahDate.now();
-        if (adjustment != 0) {
-            hijrahDate = hijrahDate.plus(adjustment, ChronoUnit.DAYS);
-        }
-
-        int hDay = hijrahDate.get(ChronoField.DAY_OF_MONTH);
-        int hMonth = hijrahDate.get(ChronoField.MONTH_OF_YEAR);
-        int hYear = hijrahDate.get(ChronoField.YEAR);
-
-        String arabicDay = getArabicDayOfWeek();
-        String arabicMonth = getArabicHijriMonthName(hMonth);
-
-        LocalDate now = LocalDate.now();
-        String gregorianStr = String.format("%04d / %02d / %02d", now.getYear(), now.getMonthValue(), now.getDayOfMonth());
-
-        return String.format("%s %d %s %d  •  %s", arabicDay, hDay, arabicMonth, hYear, gregorianStr);
-    }
-
-    /**
-     * Retourne la ligne de date selon la langue active (Arabe ou Français).
+     * La ligne de date affichée en haut de l'écran, selon la langue.
+     * Arabe :    الجمعة 24 جمادى الآخرة 1448  •  2026 / 12 / 04
+     * Français : Vendredi 4 décembre 2026  •  24 Joumada ath-Thania 1448 AH
      */
     public String getFormattedDateLine() {
+        HijrahDate dateHijri = HijrahDate.now().plus(configManager.getHijriAdjustment(), ChronoUnit.DAYS);
+        int jour = dateHijri.get(ChronoField.DAY_OF_MONTH);
+        int mois = dateHijri.get(ChronoField.MONTH_OF_YEAR);
+        int annee = dateHijri.get(ChronoField.YEAR);
+
         if (I18n.isFrench()) {
-            return getFormattedGregorianDate() + "  •  " + getFormattedHijriDateFrench();
-        }
-        return getFullArabicDateLine();
-    }
-
-    public String getFormattedHijriDateFrench() {
-        int adjustment = configManager.getHijriAdjustment();
-        HijrahDate hijrahDate = HijrahDate.now();
-        if (adjustment != 0) {
-            hijrahDate = hijrahDate.plus(adjustment, ChronoUnit.DAYS);
+            return getGregorianDateFrench() + "  •  " + String.format("%d %s %d AH", jour, MOIS_HIJRI_FR[mois - 1], annee);
         }
 
-        int hDay = hijrahDate.get(ChronoField.DAY_OF_MONTH);
-        int hMonth = hijrahDate.get(ChronoField.MONTH_OF_YEAR);
-        int hYear = hijrahDate.get(ChronoField.YEAR);
-
-        String monthName = switch (hMonth) {
-            case 1 -> "Mouharram";
-            case 2 -> "Safar";
-            case 3 -> "Rabi' al-Awwal";
-            case 4 -> "Rabi' ath-Thani";
-            case 5 -> "Joumada al-Oula";
-            case 6 -> "Joumada ath-Thania";
-            case 7 -> "Rajab";
-            case 8 -> "Cha'bane";
-            case 9 -> "Ramadan";
-            case 10 -> "Chawwal";
-            case 11 -> "Dhou al-Qi'da";
-            case 12 -> "Dhou al-Hijja";
-            default -> "Mois " + hMonth;
-        };
-
-        return String.format("%d %s %d AH", hDay, monthName, hYear);
+        LocalDate aujourdhui = LocalDate.now();
+        String jourSemaine = JOURS_AR[aujourdhui.getDayOfWeek().getValue() - 1]; // 1 = lundi ... 7 = dimanche
+        String dateGregorienne = String.format("%04d / %02d / %02d",
+                aujourdhui.getYear(), aujourdhui.getMonthValue(), aujourdhui.getDayOfMonth());
+        return String.format("%s %d %s %d  •  %s", jourSemaine, jour, MOIS_HIJRI_AR[mois - 1], annee, dateGregorienne);
     }
 
     /**
-     * Retourne صباحاً ou مساءً selon l'heure.
+     * La date grégorienne en français, avec une majuscule : "Vendredi 4 décembre 2026".
+     */
+    private String getGregorianDateFrench() {
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH);
+        String texte = LocalDate.now().format(format);
+        return texte.substring(0, 1).toUpperCase(Locale.FRENCH) + texte.substring(1);
+    }
+
+    /**
+     * "صباحاً" ou "مساءً" (en français : "Matin" ou "Soir") selon l'heure.
      */
     public static String getAmPmLabel(LocalTime time) {
+        boolean matin = time.getHour() < 12;
         if (I18n.isFrench()) {
-            return (time.getHour() < 12) ? "Matin" : "Soir";
+            return matin ? "Matin" : "Soir";
         }
-        return (time.getHour() < 12) ? "صباحاً" : "مساءً";
-    }
-
-    public static String getArabicAmPm(LocalTime time) {
-        return getAmPmLabel(time);
-    }
-
-    public String getFormattedHijriDate() {
-        return getFullArabicDateLine();
-    }
-
-    public String getFormattedGregorianDate() {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH);
-        String formatted = LocalDate.now().format(formatter);
-        return formatted.substring(0, 1).toUpperCase(Locale.FRENCH) + formatted.substring(1);
-    }
-
-    public void addListener(PrayerTimeListener listener) {
-        listeners.add(listener);
-    }
-
-    public void removeListener(PrayerTimeListener listener) {
-        listeners.remove(listener);
-    }
-
-    private void notifyPrayerReached(String prayerName) {
-        for (PrayerTimeListener l : listeners) {
-            l.onPrayerTimeReached(prayerName);
-        }
+        return matin ? "صباحاً" : "مساءً";
     }
 }

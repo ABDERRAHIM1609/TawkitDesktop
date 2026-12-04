@@ -1,28 +1,24 @@
 package com.tawkit.controller;
 
 import java.io.File;
-import java.io.IOException;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.LineEvent;
-import javax.sound.sampled.LineListener;
-import javax.sound.sampled.LineUnavailableException;
-import javax.sound.sampled.UnsupportedAudioFileException;
+import javax.swing.SwingUtilities;
 
 /**
- * Lecteur audio de l'Adhan avec détection de fin de lecture.
- * Géré par le Membre 3.
+ * Joue le fichier audio de l'Adhan (adhan.wav).
+ * Quand la lecture se termine, elle exécute le code qu'on lui a donné ("callback").
  */
 public class AdhanAudioPlayer {
 
-    private static final String DEFAULT_AUDIO_PATH = "resources/audio/adhan.wav";
     private final File audioFile;
-    private Clip currentClip;
-    private boolean isPlaying = false;
+    private Clip clip;            // le lecteur audio de Java (null si rien ne joue)
+    private Runnable onFinished;  // le code à exécuter quand l'Adhan se termine
 
     public AdhanAudioPlayer() {
-        this(new File(DEFAULT_AUDIO_PATH));
+        this(new File("resources/audio/adhan.wav"));
     }
 
     public AdhanAudioPlayer(File audioFile) {
@@ -30,88 +26,80 @@ public class AdhanAudioPlayer {
     }
 
     /**
-     * Lance la lecture de l'Adhan et exécute onFinished dès la fin de piste.
+     * Lance la lecture de l'Adhan.
+     * @param onFinished code exécuté quand l'Adhan se termine tout seul (pas si on appelle stop())
      */
-    public synchronized void playAdhan(Runnable onFinished) {
+    public void playAdhan(Runnable onFinished) {
         stop();
+        this.onFinished = onFinished;
 
         if (!audioFile.exists()) {
             System.err.println("[AdhanAudioPlayer] Fichier audio introuvable : " + audioFile.getAbsolutePath());
-            if (onFinished != null) {
-                // Si l'audio n'est pas trouvé, basculer tout de suite vers l'écran noir pour ne pas bloquer le cycle
-                onFinished.run();
-            }
+            terminer(); // pas de son : on passe directement à la suite pour ne pas bloquer le cycle
             return;
         }
 
         try {
-            AudioInputStream audioStream = AudioSystem.getAudioInputStream(audioFile);
-            currentClip = AudioSystem.getClip();
-            currentClip.open(audioStream);
+            AudioInputStream flux = AudioSystem.getAudioInputStream(audioFile);
+            Clip lecteur = AudioSystem.getClip();
+            lecteur.open(flux);
+            clip = lecteur;
 
-            isPlaying = true;
-            System.out.println("[AdhanAudioPlayer] Lecture de l'Adhan démarrée (" + audioFile.getName() + ")...");
-
-            // LineListener qui détecte l'événement LineEvent.Type.STOP
-            currentClip.addLineListener(new LineListener() {
-                private boolean handled = false;
-
-                @Override
-                public void update(LineEvent event) {
-                    if (event.getType() == LineEvent.Type.STOP) {
-                        synchronized (AdhanAudioPlayer.this) {
-                            if (handled) return;
-                            handled = true;
-                            isPlaying = false;
-                            System.out.println("[AdhanAudioPlayer] Fin de l'Adhan détectée (LineEvent.Type.STOP).");
-                            cleanupClip();
-                        }
-                        if (onFinished != null) {
-                            onFinished.run();
-                        }
-                    }
+            // Java nous prévient avec un événement STOP quand la piste est terminée.
+            // On vérifie "lecteur == clip" pour ignorer le STOP d'un ancien lecteur déjà remplacé.
+            lecteur.addLineListener(event -> {
+                if (event.getType() == LineEvent.Type.STOP && lecteur == clip) {
+                    terminer();
                 }
             });
 
-            currentClip.start();
-
-        } catch (UnsupportedAudioFileException | IOException | LineUnavailableException e) {
+            lecteur.start();
+        } catch (Exception e) {
             System.err.println("[AdhanAudioPlayer] Erreur lors de la lecture audio : " + e.getMessage());
-            isPlaying = false;
-            cleanupClip();
-            if (onFinished != null) {
-                onFinished.run();
-            }
+            terminer();
         }
     }
 
-    public synchronized void stop() {
-        isPlaying = false;
-        cleanupClip();
+    /**
+     * Arrête le son immédiatement. Dans ce cas, le code "onFinished" n'est PAS exécuté.
+     */
+    public void stop() {
+        onFinished = null;
+        fermerClip();
     }
 
-    private synchronized void cleanupClip() {
-        if (currentClip != null) {
-            try {
-                if (currentClip.isRunning()) {
-                    currentClip.stop();
-                }
-                currentClip.close();
-            } catch (Exception ignored) {
-            }
-            currentClip = null;
+    /**
+     * Appelée quand l'Adhan est fini : on ferme le lecteur et on exécute le code "onFinished".
+     */
+    private void terminer() {
+        fermerClip();
+        Runnable suite = onFinished;
+        onFinished = null;
+        if (suite != null) {
+            // Le son se termine dans un autre "thread" ; on revient sur le thread de l'écran
+            // (le thread Swing) avant d'exécuter la suite.
+            SwingUtilities.invokeLater(suite);
         }
     }
 
-    public synchronized boolean isPlaying() {
-        return isPlaying && currentClip != null && currentClip.isRunning();
+    private void fermerClip() {
+        Clip ancien = clip;
+        clip = null;
+        if (ancien != null) {
+            ancien.close(); // close() arrête aussi la lecture si elle est en cours
+        }
     }
 
-    public synchronized long getMicrosecondPosition() {
-        return (currentClip != null) ? currentClip.getMicrosecondPosition() : 0;
+    public boolean isPlaying() {
+        return clip != null && clip.isRunning();
     }
 
-    public synchronized long getMicrosecondLength() {
-        return (currentClip != null) ? currentClip.getMicrosecondLength() : 0;
+    // Position et durée en microsecondes (utilisées par la barre de progression de l'administration)
+    public long getMicrosecondPosition() {
+        return (clip != null) ? clip.getMicrosecondPosition() : 0;
+    }
+
+    public long getMicrosecondLength() {
+        return (clip != null) ? clip.getMicrosecondLength() : 0;
     }
 }

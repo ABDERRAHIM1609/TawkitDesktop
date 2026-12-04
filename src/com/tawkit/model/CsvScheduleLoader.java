@@ -2,159 +2,121 @@ package com.tawkit.model;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
+import java.io.FileReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.MonthDay;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Chargeur du calendrier annuel des 366 jours à partir d'un fichier CSV.
- * Géré par le Membre 1.
+ * Lit le fichier CSV qui contient les horaires de prière des 366 jours de l'année.
+ *
+ * Format d'une ligne :  Mois;Jour;Fajr;Chourouq;Dohr;Asr;Maghrib;Icha
+ * Exemple :             1;1;06:14;07:34;12:50;15:31;17:41;19:11
  */
 public class CsvScheduleLoader {
 
-    private static final String DEFAULT_HORAIRES_DIR = "resources/horaires";
-    private final Map<MonthDay, DailyPrayerTimes> scheduleCache = new HashMap<>();
-    private File currentCsvFile;
-
-    public CsvScheduleLoader() {
-        this(new File(DEFAULT_HORAIRES_DIR, "horaires_ville.csv"));
-    }
+    // Les horaires de chaque jour de l'année, rangés par date (mois + jour)
+    private final Map<MonthDay, DailyPrayerTimes> horaires = new HashMap<>();
 
     public CsvScheduleLoader(File csvFile) {
         loadFromFile(csvFile);
     }
 
     /**
-     * Charge et parse le fichier CSV d'horaires.
-     * Format attendu: Mois;Jour;Fajr;Chourouq;Dohr;Asr;Maghrib;Icha
+     * Lit le fichier CSV ligne par ligne et remplit la table "horaires".
      */
-    public synchronized boolean loadFromFile(File csvFile) {
-        this.currentCsvFile = csvFile;
-        scheduleCache.clear();
+    public void loadFromFile(File csvFile) {
+        horaires.clear();
 
-        if (csvFile == null || !csvFile.exists()) {
-            System.err.println("[CsvScheduleLoader] Fichier introuvable : " + (csvFile != null ? csvFile.getPath() : "null"));
-            populateFallbackData();
-            return false;
+        if (!csvFile.exists()) {
+            System.err.println("[CsvScheduleLoader] Fichier introuvable : " + csvFile.getPath());
+            return;
         }
 
-        int loadedCount = 0;
-        try (FileInputStream fis = new FileInputStream(csvFile);
-             InputStreamReader isr = new InputStreamReader(fis, StandardCharsets.UTF_8);
-             BufferedReader reader = new BufferedReader(isr)) {
+        try (BufferedReader reader = new BufferedReader(new FileReader(csvFile, StandardCharsets.UTF_8))) {
+            String ligne;
+            int numeroLigne = 0;
+            while ((ligne = reader.readLine()) != null) {
+                numeroLigne++;
+                ligne = ligne.trim();
 
-            String line;
-            int lineNumber = 0;
-            while ((line = reader.readLine()) != null) {
-                lineNumber++;
-                line = line.trim();
-                if (line.isEmpty() || line.startsWith("#") || lineNumber == 1 && line.toLowerCase().contains("mois")) {
-                    // Ignorer les commentaires et la ligne d'en-tête
-                    continue;
+                boolean ligneVide = ligne.isEmpty() || ligne.startsWith("#");
+                boolean entete = (numeroLigne == 1 && ligne.toLowerCase().contains("mois"));
+                if (ligneVide || entete) {
+                    continue; // on ignore les commentaires et la ligne de titres
                 }
 
-                String[] parts = line.split("[;,\\t]");
-                if (parts.length >= 8) {
-                    try {
-                        int month = Integer.parseInt(parts[0].trim());
-                        int day = Integer.parseInt(parts[1].trim());
-
-                        LocalTime fajr = parseTime(parts[2]);
-                        LocalTime chourouq = parseTime(parts[3]);
-                        LocalTime dohr = parseTime(parts[4]);
-                        LocalTime asr = parseTime(parts[5]);
-                        LocalTime maghrib = parseTime(parts[6]);
-                        LocalTime icha = parseTime(parts[7]);
-
-                        MonthDay md = MonthDay.of(month, day);
-                        scheduleCache.put(md, new DailyPrayerTimes(fajr, chourouq, dohr, asr, maghrib, icha));
-                        loadedCount++;
-                    } catch (NumberFormatException | DateTimeParseException ex) {
-                        System.err.println("[CsvScheduleLoader] Ligne ignorée (format invalide) L" + lineNumber + " : " + line);
-                    }
-                }
+                lireLigne(ligne, numeroLigne);
             }
-            System.out.println("[CsvScheduleLoader] " + loadedCount + " jours chargés depuis " + csvFile.getName());
-            return true;
         } catch (IOException e) {
             System.err.println("[CsvScheduleLoader] Erreur de lecture : " + e.getMessage());
-            populateFallbackData();
-            return false;
         }
-    }
-
-    private LocalTime parseTime(String val) {
-        String trimmed = val.trim();
-        // Supporte H:mm ou HH:mm ou HH:mm:ss
-        if (trimmed.length() == 4 && trimmed.charAt(1) == ':') {
-            trimmed = "0" + trimmed;
-        }
-        if (trimmed.length() == 5) {
-            return LocalTime.parse(trimmed, DateTimeFormatter.ofPattern("HH:mm"));
-        } else if (trimmed.length() == 8) {
-            return LocalTime.parse(trimmed, DateTimeFormatter.ofPattern("HH:mm:ss"));
-        }
-        return LocalTime.parse(trimmed);
     }
 
     /**
-     * Retourne les horaires correspondant à la date d'aujourd'hui (LocalDate.now()).
+     * Transforme UNE ligne du CSV en horaires et les range dans la table.
      */
+    private void lireLigne(String ligne, int numeroLigne) {
+        String[] parts = ligne.split("[;,\\t]"); // séparateur : point-virgule, virgule ou tabulation
+        if (parts.length < 8) {
+            return;
+        }
+
+        try {
+            int mois = Integer.parseInt(parts[0].trim());
+            int jour = Integer.parseInt(parts[1].trim());
+
+            DailyPrayerTimes jourPrieres = new DailyPrayerTimes(
+                    lireHeure(parts[2]), lireHeure(parts[3]), lireHeure(parts[4]),
+                    lireHeure(parts[5]), lireHeure(parts[6]), lireHeure(parts[7]));
+
+            horaires.put(MonthDay.of(mois, jour), jourPrieres);
+        } catch (NumberFormatException | DateTimeException e) {
+            System.err.println("[CsvScheduleLoader] Ligne ignorée (format invalide) L" + numeroLigne + " : " + ligne);
+        }
+    }
+
+    /**
+     * Transforme un texte comme "6:13" ou "06:13" en heure.
+     */
+    private LocalTime lireHeure(String texte) {
+        texte = texte.trim();
+        if (texte.length() == 4) {
+            texte = "0" + texte; // "6:13" devient "06:13"
+        }
+        return LocalTime.parse(texte);
+    }
+
     public DailyPrayerTimes getTodaySchedule() {
         return getScheduleForDate(LocalDate.now());
     }
 
     /**
-     * Retourne les horaires correspondant à une date donnée.
+     * Retourne les horaires d'une date. Si la date n'est pas dans le fichier,
+     * on utilise le 28 février pour le 29 février, sinon des horaires par défaut.
      */
     public DailyPrayerTimes getScheduleForDate(LocalDate date) {
-        if (date == null) date = LocalDate.now();
-        MonthDay md = MonthDay.from(date);
-        DailyPrayerTimes times = scheduleCache.get(md);
-        if (times == null) {
-            // Si le 29 février manque en année bissextile, repli sur le 28 février
-            if (date.getMonthValue() == 2 && date.getDayOfMonth() == 29) {
-                times = scheduleCache.get(MonthDay.of(2, 28));
-            }
-            if (times == null && !scheduleCache.isEmpty()) {
-                // Repli sur le premier disponible
-                times = scheduleCache.values().iterator().next();
-            }
-            if (times == null) {
-                times = createFallbackTimes();
-            }
+        DailyPrayerTimes resultat = horaires.get(MonthDay.from(date));
+
+        if (resultat == null && date.getMonthValue() == 2 && date.getDayOfMonth() == 29) {
+            resultat = horaires.get(MonthDay.of(2, 28));
         }
-        return times;
+        if (resultat == null) {
+            resultat = new DailyPrayerTimes(LocalTime.of(6, 30), LocalTime.of(8, 15), LocalTime.of(12, 45),
+                    LocalTime.of(15, 0), LocalTime.of(17, 15), LocalTime.of(19, 0));
+        }
+        return resultat;
     }
 
-    private void populateFallbackData() {
-        scheduleCache.put(MonthDay.from(LocalDate.now()), createFallbackTimes());
-    }
-
-    private DailyPrayerTimes createFallbackTimes() {
-        return new DailyPrayerTimes(
-                LocalTime.of(6, 30),
-                LocalTime.of(8, 15),
-                LocalTime.of(12, 45),
-                LocalTime.of(15, 0),
-                LocalTime.of(17, 15),
-                LocalTime.of(19, 0)
-        );
-    }
-
-    public File getCurrentCsvFile() {
-        return currentCsvFile;
-    }
-
+    /**
+     * Nombre de jours chargés depuis le fichier (366 pour un fichier complet).
+     */
     public int getLoadedDaysCount() {
-        return scheduleCache.size();
+        return horaires.size();
     }
 }

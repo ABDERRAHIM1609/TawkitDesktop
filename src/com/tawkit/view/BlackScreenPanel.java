@@ -1,7 +1,7 @@
 package com.tawkit.view;
 
+import com.tawkit.controller.PrayerStateController;
 import com.tawkit.model.DailyPrayerTimes;
-import com.tawkit.model.I18n;
 
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -10,7 +10,6 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -32,281 +31,272 @@ import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 /**
- * شاشة انتظار الإقامة الرصينة والجميلة (المحسنة)
- * Écran d'attente de l'Iqama haute lisibilité, non éblouissant et interactif.
- * Géré par le Membre 2.
+ * L'écran sombre affiché pendant l'attente de l'Iqama (après l'Adhan).
+ * Il est volontairement sombre pour ne pas éblouir les fidèles.
+ * Il montre un grand cadran circulaire avec le temps restant (MM:SS).
+ *
+ * On peut quitter cet écran avec le bouton ou la touche Espace / Entrée.
  */
 public class BlackScreenPanel extends JPanel {
 
-    private String prayerName = "Dohr";
-    private int totalSeconds = 600; // 10 minutes par défaut
-    private int remainingSeconds = 600;
-    private boolean micActive = true;
+    private int totalSeconds = 600;      // durée totale de l'attente (10 minutes par défaut)
+    private int remainingSeconds = 600;  // temps restant
+    private boolean micActive = true;    // le microphone écoute-t-il ?
+    private float animPhase = 0f;        // avancement de la petite animation du micro (0 à 1)
 
-    private Runnable onManualIqamaTrigger;
+    private PrayerStateController stateController; // à qui on dit "l'Iqama a commencé"
 
-    // Palette sombre non éblouissante (pour la quiétude des fidèles)
-    private static final Color BG_DARK_TOP = new Color(15, 3, 6);
-    private static final Color BG_DARK_BOTTOM = new Color(8, 1, 3);
-    private static final Color COLOR_GOLD = new Color(245, 215, 110);
-    private static final Color COLOR_AMBER = new Color(255, 205, 90);
-    private static final Color COLOR_MUTED_GRAY = new Color(160, 160, 160);
-    private static final Color COLOR_GREEN_MIC = new Color(60, 190, 90);
+    // Couleurs sombres (non éblouissantes)
+    private static final Color FOND_HAUT = new Color(15, 3, 6);
+    private static final Color FOND_BAS = new Color(8, 1, 3);
+    private static final Color OR = new Color(245, 215, 110);
+    private static final Color AMBRE = new Color(255, 205, 90);
+    private static final Color GRIS = new Color(160, 160, 160);
+    private static final Color VERT_MICRO = new Color(60, 190, 90);
 
-    private final JLabel prayerTitleLabel;
-    private final JLabel duaHadithLabel;
-    private final JLabel reminderLabel;
-    private final JLabel micStatusLabel;
-    private final JButton triggerNowButton;
-
-    private float animPhase = 0f;
-    private final Timer animTimer;
+    private JLabel prayerTitleLabel;
+    private JLabel micStatusLabel;
 
     public BlackScreenPanel() {
         setLayout(new BorderLayout(0, 15));
         setBackground(Color.BLACK);
         setBorder(new EmptyBorder(30, 40, 25, 40));
 
-        // ================= ZONE HAUTE : TITRE DE LA PRIÈRE & RAPPELS =================
-        JPanel topPanel = new JPanel();
-        topPanel.setLayout(new BoxLayout(topPanel, BoxLayout.Y_AXIS));
-        topPanel.setOpaque(false);
+        add(creerZoneHaute(), BorderLayout.NORTH);
+        add(creerZoneCentrale(), BorderLayout.CENTER);
+        add(creerZoneBasse(), BorderLayout.SOUTH);
+
+        // Petite animation du micro : toutes les 80 ms on avance et on redessine
+        Timer animation = new Timer(80, e -> {
+            animPhase = (animPhase + 0.08f) % 1.0f;
+            repaint();
+        });
+        animation.start();
+    }
+
+    /**
+     * Indique quel contrôleur prévenir quand on clique sur le bouton (appelé par MainFrame).
+     */
+    public void setPrayerStateController(PrayerStateController stateController) {
+        this.stateController = stateController;
+    }
+
+    private void declencherIqamaManuellement() {
+        if (stateController != null) {
+            stateController.finishIqamaWaiting();
+        }
+    }
+
+    // ================= Zone haute : titre de la prière et rappels =================
+    private JPanel creerZoneHaute() {
+        JPanel zone = new JPanel();
+        zone.setLayout(new BoxLayout(zone, BoxLayout.Y_AXIS));
+        zone.setOpaque(false);
 
         prayerTitleLabel = new JLabel("صلاة الظهر  •  Prière du Dohr", SwingConstants.CENTER);
         prayerTitleLabel.setAlignmentX(0.5f);
-        prayerTitleLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 42));
-        if (prayerTitleLabel.getFont().getName().equalsIgnoreCase("Dialog")) {
-            prayerTitleLabel.setFont(new Font("Segoe UI", Font.BOLD, 32));
-        }
-        prayerTitleLabel.setForeground(COLOR_GOLD);
+        prayerTitleLabel.setFont(Polices.arabe(Font.BOLD, 42));
+        prayerTitleLabel.setForeground(OR);
 
-        duaHadithLabel = new JLabel("« الدُّعَاءُ لَا يُرَدُّ بَيْنَ الأَذَانِ وَالإِقَامَةِ »", SwingConstants.CENTER);
-        duaHadithLabel.setAlignmentX(0.5f);
-        duaHadithLabel.setFont(new Font("Traditional Arabic", Font.BOLD, 26));
-        if (duaHadithLabel.getFont().getName().equalsIgnoreCase("Dialog")) {
-            duaHadithLabel.setFont(new Font("Segoe UI", Font.PLAIN, 20));
-        }
-        duaHadithLabel.setForeground(new Color(230, 200, 140, 210));
+        JLabel duaLabel = new JLabel("« الدُّعَاءُ لَا يُرَدُّ بَيْنَ الأَذَانِ وَالإِقَامَةِ »", SwingConstants.CENTER);
+        duaLabel.setAlignmentX(0.5f);
+        duaLabel.setFont(Polices.arabe(Font.BOLD, 26));
+        duaLabel.setForeground(new Color(230, 200, 140, 210));
 
-        reminderLabel = new JLabel("يرجى إغلاق الهواتف النقالة وتسوية الصفوف  •  Veuillez éteindre vos téléphones et aligner les rangs", SwingConstants.CENTER);
-        reminderLabel.setAlignmentX(0.5f);
-        reminderLabel.setFont(new Font("Segoe UI", Font.PLAIN, 16));
-        reminderLabel.setForeground(COLOR_MUTED_GRAY);
+        JLabel rappelLabel = new JLabel("يرجى إغلاق الهواتف النقالة وتسوية الصفوف  •  Veuillez éteindre vos téléphones et aligner les rangs", SwingConstants.CENTER);
+        rappelLabel.setAlignmentX(0.5f);
+        rappelLabel.setFont(Polices.texte(Font.PLAIN, 16));
+        rappelLabel.setForeground(GRIS);
 
-        topPanel.add(prayerTitleLabel);
-        topPanel.add(Box.createVerticalStrut(4));
-        topPanel.add(duaHadithLabel);
-        topPanel.add(Box.createVerticalStrut(6));
-        topPanel.add(reminderLabel);
+        zone.add(prayerTitleLabel);
+        zone.add(Box.createVerticalStrut(4));
+        zone.add(duaLabel);
+        zone.add(Box.createVerticalStrut(6));
+        zone.add(rappelLabel);
+        return zone;
+    }
 
-        add(topPanel, BorderLayout.NORTH);
-
-        // ================= ZONE CENTRALE : GRAND CADRAN CIRCULAIRE =================
-        JPanel centerPanel = new JPanel() {
+    // ================= Zone centrale : le grand cadran =================
+    private JPanel creerZoneCentrale() {
+        JPanel zone = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-
-                int w = getWidth();
-                int h = getHeight();
-                int diameter = Math.min(320, Math.min(w, h) - 20);
-                int cx = w / 2;
-                int cy = h / 2;
-                int x = cx - diameter / 2;
-                int y = cy - diameter / 2;
-
-                // 1. Fond du cadran circulaire avec gradient tamisé
-                g2.setColor(new Color(25, 4, 8, 180));
-                g2.fillOval(x, y, diameter, diameter);
-
-                // 2. Rail circulaire arrière-plan
-                g2.setColor(new Color(255, 215, 100, 25));
-                g2.setStroke(new BasicStroke(8.0f));
-                g2.drawOval(x, y, diameter, diameter);
-
-                // 3. Arc de progression proportionnel au temps restant
-                float progress = (totalSeconds > 0) ? (float) remainingSeconds / totalSeconds : 0f;
-                float angle = progress * 360f;
-
-                g2.setColor(new Color(255, 205, 90, 80));
-                g2.setStroke(new BasicStroke(16.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.draw(new Arc2D.Float(x, y, diameter, diameter, 90, -angle, Arc2D.OPEN));
-
-                g2.setColor(COLOR_GOLD);
-                g2.setStroke(new BasicStroke(6.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.draw(new Arc2D.Float(x, y, diameter, diameter, 90, -angle, Arc2D.OPEN));
-
-                // 4. Affichage du décompte MM:SS en très grand
-                int mins = Math.max(0, remainingSeconds / 60);
-                int secs = Math.max(0, remainingSeconds % 60);
-                String timeStr = String.format("%02d:%02d", mins, secs);
-
-                g2.setFont(new Font("Segoe UI", Font.BOLD, 78));
-                g2.setColor(COLOR_AMBER);
-                FontMetrics fmTime = g2.getFontMetrics();
-                int tx = cx - fmTime.stringWidth(timeStr) / 2;
-                int ty = cy + fmTime.getAscent() / 4;
-                g2.drawString(timeStr, tx, ty);
-
-                // 5. Libellé au-dessus et en-dessous
-                g2.setFont(new Font("Traditional Arabic", Font.BOLD, 22));
-                if (g2.getFont().getName().equalsIgnoreCase("Dialog")) {
-                    g2.setFont(new Font("Segoe UI", Font.BOLD, 17));
-                }
-                g2.setColor(new Color(240, 210, 150));
-                String subAr = "وقت انتظار الإقامة";
-                FontMetrics fmSub = g2.getFontMetrics();
-                g2.drawString(subAr, cx - fmSub.stringWidth(subAr) / 2, cy - 55);
-
-                g2.setFont(new Font("Segoe UI", Font.BOLD, 14));
-                g2.setColor(COLOR_MUTED_GRAY);
-                String subFr = "TEMPS D'ATTENTE IQAMA";
-                FontMetrics fmFr = g2.getFontMetrics();
-                g2.drawString(subFr, cx - fmFr.stringWidth(subFr) / 2, cy + 55);
-
+                dessinerCadran(g2, getWidth(), getHeight());
                 g2.dispose();
             }
         };
-        centerPanel.setOpaque(false);
-        add(centerPanel, BorderLayout.CENTER);
+        zone.setOpaque(false);
+        return zone;
+    }
 
-        // ================= ZONE BASSE : ÉCOUTE MICRO & BOUTON D'ACTION =================
-        JPanel bottomPanel = new JPanel();
-        bottomPanel.setLayout(new BoxLayout(bottomPanel, BoxLayout.Y_AXIS));
-        bottomPanel.setOpaque(false);
+    /**
+     * Dessine le cadran : un cercle, un arc doré qui rétrécit avec le temps, et le temps restant au centre.
+     */
+    private void dessinerCadran(Graphics2D g2, int w, int h) {
+        int diametre = Math.min(320, Math.min(w, h) - 20);
+        int cx = w / 2;
+        int cy = h / 2;
+        int x = cx - diametre / 2;
+        int y = cy - diametre / 2;
 
-        // Indicateur micro avec petites barres réactives
-        JPanel micRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
-        micRow.setOpaque(false);
+        // 1. Fond du cadran
+        g2.setColor(new Color(25, 4, 8, 180));
+        g2.fillOval(x, y, diametre, diametre);
 
-        micStatusLabel = new JLabel("● Microphone en écoute pour l'Iqama  •  الميكروفون يستمع لنداء الإقامة", SwingConstants.CENTER);
-        micStatusLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        micStatusLabel.setForeground(COLOR_GREEN_MIC);
+        // 2. Rail circulaire (le chemin sur lequel l'arc avance)
+        g2.setColor(new Color(255, 215, 100, 25));
+        g2.setStroke(new BasicStroke(8.0f));
+        g2.drawOval(x, y, diametre, diametre);
 
-        JPanel waveAnim = new JPanel() {
-            {
-                setPreferredSize(new Dimension(36, 18));
-                setOpaque(false);
+        // 3. Arc de progression : 360° au début, 0° à la fin
+        float progression = (totalSeconds > 0) ? (float) remainingSeconds / totalSeconds : 0f;
+        float angle = progression * 360f;
+        Arc2D.Float arc = new Arc2D.Float(x, y, diametre, diametre, 90, -angle, Arc2D.OPEN); // part du haut (90°)
+
+        g2.setColor(new Color(255, 205, 90, 80)); // halo large et transparent
+        g2.setStroke(new BasicStroke(16.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(arc);
+
+        g2.setColor(OR);                           // trait doré fin par-dessus
+        g2.setStroke(new BasicStroke(6.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(arc);
+
+        // 4. Le temps restant MM:SS en très grand
+        int minutes = Math.max(0, remainingSeconds / 60);
+        int secondes = Math.max(0, remainingSeconds % 60);
+        String temps = String.format("%02d:%02d", minutes, secondes);
+        g2.setFont(Polices.texte(Font.BOLD, 78));
+        g2.setColor(AMBRE);
+        PanneauDessin.ecrireCentre(g2, temps, cx, cy + g2.getFontMetrics().getAscent() / 4);
+
+        // 5. Un libellé au-dessus (arabe) et un en dessous (français)
+        g2.setFont(Polices.arabe(Font.BOLD, 22));
+        g2.setColor(new Color(240, 210, 150));
+        PanneauDessin.ecrireCentre(g2, "وقت انتظار الإقامة", cx, cy - 55);
+
+        g2.setFont(Polices.texte(Font.BOLD, 14));
+        g2.setColor(GRIS);
+        PanneauDessin.ecrireCentre(g2, "TEMPS D'ATTENTE IQAMA", cx, cy + 55);
+    }
+
+    // ================= Zone basse : état du micro et bouton =================
+    private JPanel creerZoneBasse() {
+        // Une seule "action" pour le bouton ET pour les touches Espace / Entrée
+        AbstractAction declencher = new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                declencherIqamaManuellement();
             }
+        };
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "trigger_iqama");
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "trigger_iqama");
+        getActionMap().put("trigger_iqama", declencher);
 
+        // Ligne du micro : un texte + de petites barres animées
+        micStatusLabel = new JLabel("● Microphone en écoute pour l'Iqama  •  الميكروفون يستمع لنداء الإقامة", SwingConstants.CENTER);
+        micStatusLabel.setFont(Polices.texte(Font.BOLD, 16));
+        micStatusLabel.setForeground(VERT_MICRO);
+
+        JPanel barresAnimees = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
-                if (!micActive) return;
+                if (!micActive) {
+                    return;
+                }
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(COLOR_GREEN_MIC);
-
+                g2.setColor(VERT_MICRO);
                 for (int i = 0; i < 5; i++) {
-                    double offset = (animPhase + i * 0.25) * Math.PI * 2;
-                    int barH = (int) (6 + 8 * (Math.sin(offset) + 1) / 2);
-                    g2.fillRoundRect(i * 7, 18 - barH, 4, barH, 2, 2);
+                    // La hauteur de chaque barre suit une vague (sinus) qui avance avec animPhase
+                    double decalage = (animPhase + i * 0.25) * Math.PI * 2;
+                    int hauteurBarre = (int) (6 + 8 * (Math.sin(decalage) + 1) / 2);
+                    g2.fillRoundRect(i * 7, 18 - hauteurBarre, 4, hauteurBarre, 2, 2);
                 }
                 g2.dispose();
             }
         };
+        barresAnimees.setPreferredSize(new Dimension(36, 18));
+        barresAnimees.setOpaque(false);
 
-        micRow.add(micStatusLabel);
-        micRow.add(waveAnim);
+        JPanel ligneMicro = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        ligneMicro.setOpaque(false);
+        ligneMicro.add(micStatusLabel);
+        ligneMicro.add(barresAnimees);
 
-        // Bouton de déclenchement manuel immédiat (très pratique pour tester ou actionner la prière)
-        triggerNowButton = new JButton("بدء الصلاة الآن (تخطي المؤقت)  •  Lancer l'Iqama maintenant (Espace)");
-        triggerNowButton.setAlignmentX(0.5f);
-        triggerNowButton.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        triggerNowButton.setForeground(COLOR_GOLD);
-        triggerNowButton.setBackground(new Color(50, 8, 14));
-        triggerNowButton.setBorder(BorderFactory.createCompoundBorder(
+        // Bouton pour passer tout de suite à la prière
+        JButton bouton = new JButton("بدء الصلاة الآن (تخطي المؤقت)  •  Lancer l'Iqama maintenant (Espace)");
+        bouton.setAlignmentX(0.5f);
+        bouton.setFont(Polices.texte(Font.BOLD, 14));
+        bouton.setForeground(OR);
+        bouton.setBackground(new Color(50, 8, 14));
+        bouton.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(212, 175, 55, 140), 1, true),
-                BorderFactory.createEmptyBorder(8, 20, 8, 20)
-        ));
-        triggerNowButton.setFocusPainted(false);
-        triggerNowButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        triggerNowButton.setToolTipText("Cliquez ou appuyez sur ESPACE pour passer immédiatement au Dashboard");
-        triggerNowButton.addActionListener(e -> triggerIqamaManual());
+                BorderFactory.createEmptyBorder(8, 20, 8, 20)));
+        bouton.setFocusPainted(false);
+        bouton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        bouton.setToolTipText("Cliquez ou appuyez sur ESPACE pour passer immédiatement au Dashboard");
+        bouton.addActionListener(declencher);
 
-        bottomPanel.add(micRow);
-        bottomPanel.add(Box.createVerticalStrut(10));
-        bottomPanel.add(triggerNowButton);
-        bottomPanel.add(Box.createVerticalStrut(10));
-
-        add(bottomPanel, BorderLayout.SOUTH);
-
-        // Raccourci clavier ESPACE / ENTRÉE pour déclencher l'Iqama manuellement
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "trigger_iqama");
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "trigger_iqama");
-        getActionMap().put("trigger_iqama", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                triggerIqamaManual();
-            }
-        });
-
-        // Animation douce du micro
-        animTimer = new Timer(80, e -> {
-            animPhase = (animPhase + 0.08f) % 1.0f;
-            repaint();
-        });
-        animTimer.start();
+        JPanel zone = new JPanel();
+        zone.setLayout(new BoxLayout(zone, BoxLayout.Y_AXIS));
+        zone.setOpaque(false);
+        zone.add(ligneMicro);
+        zone.add(Box.createVerticalStrut(10));
+        zone.add(bouton);
+        zone.add(Box.createVerticalStrut(10));
+        return zone;
     }
 
-    public void setOnManualIqamaTrigger(Runnable trigger) {
-        this.onManualIqamaTrigger = trigger;
-    }
-
-    private void triggerIqamaManual() {
-        System.out.println("[BlackScreenPanel] Déclenchement manuel de l'Iqama (Bouton / Espace).");
-        if (onManualIqamaTrigger != null) {
-            onManualIqamaTrigger.run();
-        }
-    }
+    // ================= Méthodes appelées par PrayerStateController =================
 
     public void setPrayerName(String prayerName) {
-        this.prayerName = (prayerName != null) ? prayerName : "Prière";
-        String arName = DailyPrayerTimes.getArabicName(prayerName);
-        prayerTitleLabel.setText("صلاة " + arName + "  •  Prière du " + prayerName);
+        String nomArabe = DailyPrayerTimes.getArabicName(prayerName);
+        prayerTitleLabel.setText("صلاة " + nomArabe + "  •  Prière du " + prayerName);
     }
 
     public void setTotalIqamaSeconds(int totalSecs) {
-        this.totalSeconds = Math.max(1, totalSecs);
-        this.remainingSeconds = totalSecs;
+        totalSeconds = Math.max(1, totalSecs);
+        remainingSeconds = totalSecs;
         repaint();
     }
 
-    public void updateCountdown(int totalSecondsRemaining, boolean micActive) {
-        this.remainingSeconds = totalSecondsRemaining;
+    /**
+     * Met à jour le temps restant et l'état du micro (appelée chaque seconde).
+     */
+    public void updateCountdown(int secondsLeft, boolean micActive) {
+        this.remainingSeconds = secondsLeft;
         this.micActive = micActive;
 
         if (micActive) {
             micStatusLabel.setText("● Microphone en écoute pour l'Iqama  •  الميكروفون يستمع لنداء الإقامة");
-            micStatusLabel.setForeground(COLOR_GREEN_MIC);
+            micStatusLabel.setForeground(VERT_MICRO);
         } else {
             micStatusLabel.setText("○ Minuteur seul (Microphone désactivé)  •  الميكروفون غير مفعل");
-            micStatusLabel.setForeground(COLOR_MUTED_GRAY);
+            micStatusLabel.setForeground(GRIS);
         }
         repaint();
     }
 
+    /**
+     * Remet le temps restant à la durée totale (avant d'afficher l'écran).
+     */
     public void reset() {
-        this.remainingSeconds = this.totalSeconds;
+        remainingSeconds = totalSeconds;
         repaint();
     }
 
+    // ================= Fond =================
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-        int w = getWidth();
-        int h = getHeight();
-
-        // Fond nuit profonde non éblouissant
-        g2.setPaint(new GradientPaint(0, 0, BG_DARK_TOP, 0, h, BG_DARK_BOTTOM));
-        g2.fillRect(0, 0, w, h);
-
+        g2.setPaint(new GradientPaint(0, 0, FOND_HAUT, 0, getHeight(), FOND_BAS)); // dégradé très sombre
+        g2.fillRect(0, 0, getWidth(), getHeight());
         g2.dispose();
     }
 }

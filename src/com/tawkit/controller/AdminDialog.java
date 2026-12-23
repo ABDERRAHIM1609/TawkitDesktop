@@ -89,6 +89,8 @@ public class AdminDialog extends JDialog {
         { "horaires_marrakech.csv", "مراكش (Marrakech)", "Marrakech (مراكش)" },
         { "horaires_tanger.csv", "طنجة (Tanger)", "Tanger (طنجة)" },
         { "horaires_agadir.csv", "أكادير (Agadir)", "Agadir (أكادير)" },
+        { "horaires_tiznit.csv", "تيزنيت (Tiznit)", "Tiznit (تيزنيت)" },
+        { "horaires_alhoceima.csv", "الحسيمة (Al Hoceïma)", "Al Hoceïma (الحسيمة)" },
         { "horaires_oujda.csv", "وجدة (Oujda)", "Oujda (وجدة)" },
         { "horaires_ville.csv", "تقويم عام (المغرب)", "Calendrier général (المغرب)" },
     };
@@ -546,8 +548,9 @@ public class AdminDialog extends JDialog {
     }
 
     /**
-     * Le nom de la ville correspondant à un fichier CSV (ex : "horaires_fes.csv" -> "فاس (Fès)").
-     * Si le fichier n'est pas dans la liste, on affiche son nom tel quel.
+     * Le nom de la ville correspondant à un fichier CSV ou XML.
+     * Si l'utilisateur a ajouté manuellement un nouveau fichier (ex: "tiznit_mois.xml" ou "horaires_tetouan.csv"),
+     * son nom est nettoyé et formaté automatiquement.
      */
     private static String getMoroccanCityLabel(String fichier) {
         for (String[] ville : VILLES) {
@@ -555,11 +558,53 @@ public class AdminDialog extends JDialog {
                 return I18n.isFrench() ? ville[2] : ville[1];
             }
         }
+
+        String min = fichier.toLowerCase();
+        boolean estXml = min.endsWith(".xml");
+        String suffixeFormat = estXml ? " [XML]" : "";
+
+        if (min.contains("tiznit")) {
+            return (I18n.isFrench() ? "Tiznit (تيزنيت)" : "تيزنيت (Tiznit)") + suffixeFormat;
+        }
+        if (min.contains("hoceima") || min.contains("houceima") || min.contains("hociema")) {
+            return (I18n.isFrench() ? "Al Hoceïma (الحسيمة)" : "الحسيمة (Al Hoceïma)") + suffixeFormat;
+        }
+
+        // Formatage propre d'un nom de fichier ajouté manuellement (ex: "horaires_tetouan.xml" -> "Tetouan [XML]")
+        String propre = fichier.replaceFirst("(?i)^horaires[_-]?", "")
+                               .replaceFirst("(?i)\\.(csv|xml)$", "")
+                               .replace('_', ' ')
+                               .replace('-', ' ')
+                               .trim();
+        if (!propre.isEmpty()) {
+            propre = propre.substring(0, 1).toUpperCase() + propre.substring(1);
+            return propre + suffixeFormat;
+        }
         return fichier;
     }
 
     /**
-     * La liste des fichiers d'horaires disponibles : les villes connues d'abord, puis les autres .csv.
+     * Re-scanne le dossier resources/horaires/ à chaque ouverture de F12 pour détecter
+     * immédiatement tout nouveau fichier .csv ou .xml ajouté manuellement, sans redémarrer.
+     */
+    public void refreshAvailableScheduleFiles() {
+        if (csvFilesCombo == null) {
+            return;
+        }
+        String selectionActuelle = (String) csvFilesCombo.getSelectedItem();
+        if (selectionActuelle == null || selectionActuelle.isEmpty()) {
+            selectionActuelle = configManager.getCityCsv();
+        }
+        csvFilesCombo.removeAllItems();
+        for (String nomFichier : scanAvailableCsvFiles()) {
+            csvFilesCombo.addItem(nomFichier);
+        }
+        csvFilesCombo.setSelectedItem(selectionActuelle);
+        refreshSchedulePreviewGrid();
+    }
+
+    /**
+     * La liste des fichiers d'horaires disponibles (.csv et .xml) dans resources/horaires/.
      */
     private String[] scanAvailableCsvFiles() {
         List<String> fichiers = new ArrayList<>();
@@ -571,7 +616,10 @@ public class AdminDialog extends JDialog {
             }
         }
 
-        File[] autres = dossier.listFiles((d, nom) -> nom.toLowerCase().endsWith(".csv"));
+        File[] autres = dossier.listFiles((d, nom) -> {
+            String n = nom.toLowerCase();
+            return n.endsWith(".csv") || n.endsWith(".xml");
+        });
         if (autres != null) {
             for (File f : autres) {
                 if (!fichiers.contains(f.getName())) {

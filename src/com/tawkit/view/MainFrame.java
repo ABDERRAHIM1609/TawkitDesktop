@@ -252,6 +252,8 @@ public class MainFrame extends JFrame {
     public void openAdminDialog() {
         if (adminDialog == null) {
             adminDialog = new AdminDialog(this, configManager, scheduleLoader, timeCheckService, prayerStateController);
+        } else {
+            adminDialog.refreshAvailableScheduleFiles();
         }
         adminDialog.setLocationRelativeTo(this);
         adminDialog.setVisible(true);

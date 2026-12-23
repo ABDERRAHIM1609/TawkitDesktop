@@ -68,12 +68,31 @@ public class TestIntegration {
             failed++;
         }
 
-        // TEST 2 : CsvScheduleLoader
+        // TEST 2 : CsvScheduleLoader (CSV 366 jours + Tiznit / Al Hoceïma + support XML)
         try {
-            System.out.print("[TEST 2] CsvScheduleLoader (366 jours UTF-8)... ");
+            System.out.print("[TEST 2] CsvScheduleLoader (CSV 366j + Tiznit/Al Hoceïma + XML)... ");
             File csvFile = new File("resources/horaires/horaires_ville.csv");
             CsvScheduleLoader loader = new CsvScheduleLoader(csvFile);
             assert loader.getLoadedDaysCount() == 366 : "Attendu 366 jours mais obtenu: " + loader.getLoadedDaysCount();
+
+            CsvScheduleLoader tiznitLoader = new CsvScheduleLoader(new File("resources/horaires/horaires_tiznit.csv"));
+            CsvScheduleLoader hoceimaLoader = new CsvScheduleLoader(new File("resources/horaires/horaires_alhoceima.csv"));
+            assert tiznitLoader.getLoadedDaysCount() == 366;
+            assert hoceimaLoader.getLoadedDaysCount() == 366;
+
+            // Test d'un fichier XML mensuel déposé manuellement
+            File xmlTest = new File("config/test_horaires_mois.xml");
+            java.nio.file.Files.writeString(xmlTest.toPath(),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<horaires ville=\"Tiznit\" mois=\"12\">\n"
+                    + "  <jour day=\"23\"><fajr>06:58</fajr><chourouq>08:22</chourouq><dohr>13:34</dohr>"
+                    + "<asr>16:12</asr><maghrib>18:33</maghrib><icha>19:52</icha></jour>\n"
+                    + "</horaires>\n");
+            CsvScheduleLoader xmlLoader = new CsvScheduleLoader(xmlTest);
+            DailyPrayerTimes xmlDay = xmlLoader.getScheduleForDate(LocalDate.of(2026, 12, 23));
+            xmlTest.delete();
+            assert xmlDay.getFajr().equals(LocalTime.of(6, 58)) : "Lecture XML Fajr incorrecte";
+            assert xmlDay.getMaghrib().equals(LocalTime.of(18, 33)) : "Lecture XML Maghrib incorrecte";
 
             DailyPrayerTimes today = loader.getTodaySchedule();
             assert today != null : "Horaires du jour non trouvés";

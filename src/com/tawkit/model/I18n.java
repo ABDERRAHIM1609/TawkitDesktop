@@ -54,8 +54,8 @@ public class I18n {
         ajouter("weather.minmax", "الصغرى / الكبرى :", "Min / Max :");
 
         // Onglet 2 : Horaires & Calendrier
-        ajouter("schedule.section", "ملف مواقيت الصلاة السنوي", "Fichier CSV des Horaires Annuels");
-        ajouter("city.csv", "ملف المواقيت (CSV) :", "Fichier CSV annuel :");
+        ajouter("schedule.section", "ملف مواقيت الصلاة (CSV أو XML)", "Fichier des Horaires de Prière (CSV ou XML)");
+        ajouter("city.csv", "المدينة / ملف المواقيت :", "Ville / Fichier d'horaires :");
         ajouter("today.times.title", "مواقيت صلاة اليوم حسب التقويم المختار :", "Horaires du jour selon le calendrier choisi :");
         ajouter("calendar.section", "صلاة الضحى والتقويم الهجري", "Délai Duha & Calendrier Hégirien");
         ajouter("hijri.adj", "تعديل التاريخ الهجري (أيام) :", "Ajustement date Hégirienne (jours) :");

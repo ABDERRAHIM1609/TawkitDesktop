@@ -176,9 +176,10 @@ public class TestIntegration {
             }
             assert detector.getConfirmationPercent() == 0 : "Un chuchotement ne doit jamais faire monter le score";
 
-            // D) Simulation d'une voix humaine soutenue (cordes vocales périodiques : 150 Hz + harmoniques)
+            // D) Simulation d'une Iqama réaliste AVEC pause de respiration de 1,8 s après "Allahu Akbar"
             detector.reinitialiserEtatAnalyse();
             byte[] voixSoutenue = new byte[nbEchantillons * 2];
+            byte[] silencePause = new byte[nbEchantillons * 2];
             for (int i = 0; i < nbEchantillons; i++) {
                 double t = i / (double) sampleRate;
                 double ondeVocale = 3200 * Math.sin(2.0 * Math.PI * 150.0 * t)
@@ -188,13 +189,39 @@ public class TestIntegration {
                 voixSoutenue[2 * i] = (byte) (val & 0xFF);
                 voixSoutenue[2 * i + 1] = (byte) ((val >> 8) & 0xFF);
             }
-            for (int tranche = 0; tranche < 20; tranche++) {
+            // 1) "Allahu Akbar" (0,8 s = 8 tranches) -> monte à 50 %
+            for (int tranche = 0; tranche < 8; tranche++) {
                 IqamaVoiceDetector.SignalState etatVoix = detector.traiterTrancheAudio(voixSoutenue, voixSoutenue.length, sampleRate);
                 assert etatVoix == IqamaVoiceDetector.SignalState.VOICE_DETECTED : "La voix voisée doit être détectée";
             }
+            int pctApresTakbir = detector.getConfirmationPercent();
+            assert pctApresTakbir == 50 : "Attendu 50% après premier Takbir mais obtenu " + pctApresTakbir;
+
+            // 2) Pause naturelle de 1,8 s (18 tranches de silence) -> le % NE DOIT PAS BAISSER !
+            for (int tranche = 0; tranche < 18; tranche++) {
+                detector.traiterTrancheAudio(silencePause, silencePause.length, sampleRate);
+            }
+            assert detector.getConfirmationPercent() == pctApresTakbir
+                    : "Le % ne doit pas baisser pendant la pause de l'Iqama : " + detector.getConfirmationPercent();
+
+            // 3) Suite de l'Iqama (0,8 s = 8 tranches) -> repart de 50 % et atteint 100 %
+            for (int tranche = 0; tranche < 8; tranche++) {
+                detector.traiterTrancheAudio(voixSoutenue, voixSoutenue.length, sampleRate);
+            }
             assert detector.getConfirmationPercent() == 100 : "Attendu 100% mais obtenu " + detector.getConfirmationPercent();
 
-            System.out.println("OK ! (Choc rejeté, 50 Hz filtré, Chuchotement ignoré, Voix confirmée à 100%)");
+            // E) Mot isolé (0,4 s) suivi d'un long silence (> 2,5 s) -> doit redescendre à 0 %
+            detector.reinitialiserEtatAnalyse();
+            for (int tranche = 0; tranche < 4; tranche++) {
+                detector.traiterTrancheAudio(voixSoutenue, voixSoutenue.length, sampleRate);
+            }
+            assert detector.getConfirmationPercent() == 25;
+            for (int tranche = 0; tranche < 40; tranche++) { // 4,0 secondes de silence
+                detector.traiterTrancheAudio(silencePause, silencePause.length, sampleRate);
+            }
+            assert detector.getConfirmationPercent() == 0 : "Après un long silence, le score doit revenir à 0%";
+
+            System.out.println("OK ! (Choc rejeté, Chuchotement ignoré, Pauses d'Iqama mémorisées, Voix confirmée à 100%)");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());

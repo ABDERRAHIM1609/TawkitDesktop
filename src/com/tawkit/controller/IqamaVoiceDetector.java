@@ -35,8 +35,13 @@ public class IqamaVoiceDetector {
         VOICE_DETECTED  // Voix humaine à haute voix (vibration périodique des cordes vocales)
     }
 
-    // Score à atteindre pour confirmer l'Iqama (+100 par tranche vocale de 100 ms => ~2,0 secondes de voix)
-    private static final int SCORE_REQUIS = 2000;
+    // Score à atteindre pour confirmer l'Iqama (+100 par tranche vocale de 100 ms => ~1,6 s de voyelles voisées)
+    private static final int SCORE_REQUIS = 1600;
+
+    // Mémoire inter-phrases : tolère jusqu'à 2,5 s de pause/respiration entre "Allahu Akbar" et la suite
+    // sans faire baisser le pourcentage acquis. Au-delà de 2,5 s de silence, le score redescend vers 0 %.
+    private static final int TRANCHES_MAINTIEN_RESPIRATION = 25; // 25 x 100 ms = 2,5 secondes
+    private static final int TRANCHES_TOLERANCE_CONSONNE = 5;    // 5 x 100 ms = 0,5 s (consonnes k, sh, s, h)
 
     // Fréquences de coupure du filtre vocal (en Hertz)
     private static final double FREQ_COUPE_BASSE = 200.0;   // élimine chocs sourds, portes, clim, vent grave
@@ -71,6 +76,7 @@ public class IqamaVoiceDetector {
     private double filtrePrevLpVoix = 0.0;
     private double filtrePrevLpCordes = 0.0;
     private int scoreCourant = 0;
+    private int tranchesDepuisDerniereVoix = 1000;
 
     public void setThreshold(int threshold) {
         this.threshold = Math.max(200, threshold);
@@ -196,6 +202,7 @@ public class IqamaVoiceDetector {
         filtrePrevLpVoix = 0.0;
         filtrePrevLpCordes = 0.0;
         scoreCourant = 0;
+        tranchesDepuisDerniereVoix = 1000;
         ambientRms = 120.0;
         lastRms = 0;
         lastRawRms = 0;
@@ -436,20 +443,35 @@ public class IqamaVoiceDetector {
             // Vraie voix humaine à haute voix (cordes vocales actives) : le score monte
             nouvelEtat = SignalState.VOICE_DETECTED;
             scoreCourant = Math.min(SCORE_REQUIS, scoreCourant + 100);
-        } else if (niveauBrutFort || niveauVoixFort || (activiteAudible && rmsSouffle > rmsCordes * 1.15)) {
-            // Son rejeté : chuchotement (souffle non périodique), coup sur la table ou bruit parasite
-            nouvelEtat = SignalState.NOISE_IGNORED;
-            lastNoiseIgnoredTimeMs = System.currentTimeMillis();
-            scoreCourant = Math.max(0, scoreCourant - 60);
+            tranchesDepuisDerniereVoix = 0;
         } else {
-            // Calme (ou courte respiration naturelle du muezzin entre deux paroles)
-            nouvelEtat = SignalState.SILENCE;
-            scoreCourant = Math.max(0, scoreCourant - 30);
+            tranchesDepuisDerniereVoix++;
+            boolean dansPauseIqama = (scoreCourant > 0 && tranchesDepuisDerniereVoix <= TRANCHES_MAINTIEN_RESPIRATION);
+            boolean finDeMotOuConsonne = (scoreCourant > 0 && tranchesDepuisDerniereVoix <= TRANCHES_TOLERANCE_CONSONNE);
 
-            if (rmsVoix < ambientRms) {
-                ambientRms = 0.90 * ambientRms + 0.10 * rmsVoix;
+            if (!finDeMotOuConsonne && (niveauBrutFort || niveauVoixFort || (activiteAudible && rmsSouffle > rmsCordes * 1.15))) {
+                // Son rejeté : chuchotement, prise d'air bruyante ou choc sur la table
+                nouvelEtat = SignalState.NOISE_IGNORED;
+                if (!dansPauseIqama) {
+                    lastNoiseIgnoredTimeMs = System.currentTimeMillis();
+                    scoreCourant = Math.max(0, scoreCourant - 50);
+                }
             } else {
-                ambientRms = Math.min(threshold * 1.5, 0.98 * ambientRms + 0.02 * rmsVoix);
+                // Silence : si c'est la pause naturelle entre deux phrases de l'Iqama (<= 2,5 s),
+                // on CONSERVE le pourcentage acquis sans le faire baisser !
+                // Si le silence dépasse 2,5 s (mot isolé hors Iqama), le score redescend vers 0 %.
+                nouvelEtat = SignalState.SILENCE;
+                if (!dansPauseIqama) {
+                    scoreCourant = Math.max(0, scoreCourant - 40);
+                }
+
+                if (!finDeMotOuConsonne) {
+                    if (rmsVoix < ambientRms) {
+                        ambientRms = 0.90 * ambientRms + 0.10 * rmsVoix;
+                    } else if (rmsVoix < threshold) {
+                        ambientRms = Math.min(threshold * 1.5, 0.98 * ambientRms + 0.02 * rmsVoix);
+                    }
+                }
             }
         }
 

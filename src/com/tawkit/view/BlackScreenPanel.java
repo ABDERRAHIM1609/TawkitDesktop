@@ -352,7 +352,7 @@ public class BlackScreenPanel extends JPanel {
                     confirmationPercent, confirmationPercent));
             micStatusLabel.setForeground(OR);
         } else if (voiceState == VOICE_STATE_NOISE_IGNORED) {
-            micStatusLabel.setText("◌ Bruit parasite ignoré (hors voix humaine)  •  تم تجاهل ضجيج عابر");
+            micStatusLabel.setText("◌ Chuchotement ou bruit parasite ignoré  •  تم تجاهل همس أو ضجيج عابر");
             micStatusLabel.setForeground(ORANGE_DOUX);
         } else {
             micStatusLabel.setText("● Microphone en écoute intelligente (300-3400 Hz)  •  الميكروفون يستمع بذكاء لنداء الإقامة");

@@ -159,21 +159,42 @@ public class TestIntegration {
             assert etatGrave != IqamaVoiceDetector.SignalState.VOICE_DETECTED : "Le bruit 50 Hz doit être filtré";
             assert detector.getConfirmationPercent() == 0;
 
-            // C) Simulation d'une voix humaine soutenue (700 Hz pendant 2,0 secondes = 20 tranches de 100 ms)
+            // C) Simulation d'un chuchotement fort près du micro (flux d'air turbulent non périodique)
+            detector.reinitialiserEtatAnalyse();
+            java.util.Random hasard = new java.util.Random(42);
+            byte[] chuchotementFort = new byte[nbEchantillons * 2];
+            for (int i = 0; i < nbEchantillons; i++) {
+                short val = (short) (hasard.nextGaussian() * 4500);
+                chuchotementFort[2 * i] = (byte) (val & 0xFF);
+                chuchotementFort[2 * i + 1] = (byte) ((val >> 8) & 0xFF);
+            }
+            for (int tranche = 0; tranche < 10; tranche++) {
+                IqamaVoiceDetector.SignalState etatChuchotement =
+                        detector.traiterTrancheAudio(chuchotementFort, chuchotementFort.length, sampleRate);
+                assert etatChuchotement == IqamaVoiceDetector.SignalState.NOISE_IGNORED
+                        : "Un chuchotement doit être rejeté : " + etatChuchotement;
+            }
+            assert detector.getConfirmationPercent() == 0 : "Un chuchotement ne doit jamais faire monter le score";
+
+            // D) Simulation d'une voix humaine soutenue (cordes vocales périodiques : 150 Hz + harmoniques)
             detector.reinitialiserEtatAnalyse();
             byte[] voixSoutenue = new byte[nbEchantillons * 2];
             for (int i = 0; i < nbEchantillons; i++) {
-                short val = (short) (5000 * Math.sin(2.0 * Math.PI * 700.0 * i / sampleRate));
+                double t = i / (double) sampleRate;
+                double ondeVocale = 3200 * Math.sin(2.0 * Math.PI * 150.0 * t)
+                                  + 2400 * Math.sin(2.0 * Math.PI * 300.0 * t)
+                                  + 1600 * Math.sin(2.0 * Math.PI * 600.0 * t);
+                short val = (short) ondeVocale;
                 voixSoutenue[2 * i] = (byte) (val & 0xFF);
                 voixSoutenue[2 * i + 1] = (byte) ((val >> 8) & 0xFF);
             }
             for (int tranche = 0; tranche < 20; tranche++) {
                 IqamaVoiceDetector.SignalState etatVoix = detector.traiterTrancheAudio(voixSoutenue, voixSoutenue.length, sampleRate);
-                assert etatVoix == IqamaVoiceDetector.SignalState.VOICE_DETECTED : "La voix 700 Hz doit être détectée";
+                assert etatVoix == IqamaVoiceDetector.SignalState.VOICE_DETECTED : "La voix voisée doit être détectée";
             }
             assert detector.getConfirmationPercent() == 100 : "Attendu 100% mais obtenu " + detector.getConfirmationPercent();
 
-            System.out.println("OK ! (Choc rejeté, 50 Hz filtré, Voix 700 Hz confirmée à 100%)");
+            System.out.println("OK ! (Choc rejeté, 50 Hz filtré, Chuchotement ignoré, Voix confirmée à 100%)");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());

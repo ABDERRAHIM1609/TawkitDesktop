@@ -47,7 +47,7 @@ public class ConfigManager {
         { PREFIXE_IQAMA + "maghrib", "10" },
         { PREFIXE_IQAMA + "icha", "10" },
         { KEY_VOICE_ENABLED, "true" },
-        { KEY_VOICE_THRESHOLD, "1200" },
+        { KEY_VOICE_THRESHOLD, "2500" },
         { KEY_VOICE_GUARD_SECONDS, "10" },
         { KEY_VOICE_DEVICE, "" },
         { KEY_HIJRI_ADJUSTMENT, "0" },
@@ -202,7 +202,7 @@ public class ConfigManager {
     }
 
     public int getVoiceThreshold() {
-        return lireEntier(KEY_VOICE_THRESHOLD, 1200);
+        return lireEntier(KEY_VOICE_THRESHOLD, 2500);
     }
 
     public void setVoiceThreshold(int threshold) {

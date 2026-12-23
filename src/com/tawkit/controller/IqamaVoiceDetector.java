@@ -14,11 +14,14 @@ import javax.swing.SwingUtilities;
  *
  * Pipeline en 4 étapes sur chaque tranche audio de 100 ms :
  *  1. Décodage 16 bits & centrage du signal (suppression du biais DC du micro).
- *  2. Filtrage fréquentiel "Voix Humaine" (passe-bande 300 Hz - 3400 Hz) +
- *     vérification du taux de passage par zéro (ZCR) et de la continuité sur 4 x 25 ms
- *     pour rejeter les bruits parasites (coups sur le bureau, claquements, portes, souffles).
+ *  2. Filtrage fréquentiel "Voix Humaine" (200 Hz - 3400 Hz) + Anti-Choc + Anti-Chuchotement :
+ *     - Séparation entre l'énergie des cordes vocales (200 - 1150 Hz) et le souffle aigu (1150 - 3400 Hz).
+ *     - Mesure de la périodicité des cordes vocales par autocorrélation (80 - 450 Hz) :
+ *       une vraie voix parlée/chantée est périodique, tandis qu'un chuchotement ou un souffle
+ *       est un flux d'air aléatoire non périodique (immédiatement ignoré).
+ *     - Continuité sur 4 sous-fenêtres de 25 ms pour ignorer les coups sur la table et claquements.
  *  3. Calibrage automatique du bruit ambiant de la salle (Noise Floor dynamique).
- *  4. Score progressif de confirmation (0 % -> 100 %, soit ~2 s de voix soutenue)
+ *  4. Score progressif de confirmation (0 % -> 100 %, soit ~2 s de voix haute soutenue)
  *     tolérant les respirations naturelles entre les paroles de l'Iqama.
  */
 public class IqamaVoiceDetector {
@@ -28,18 +31,22 @@ public class IqamaVoiceDetector {
      */
     public enum SignalState {
         SILENCE,        // Calme ou simple bruit de fond ambiant
-        NOISE_IGNORED,  // Son fort mais rejeté (choc bref, basse fréquence, souffle...)
-        VOICE_DETECTED  // Voix humaine reconnue dans la bande 300 - 3400 Hz
+        NOISE_IGNORED,  // Son rejeté (chuchotement, souffle, choc bref, basse fréquence...)
+        VOICE_DETECTED  // Voix humaine à haute voix (vibration périodique des cordes vocales)
     }
 
     // Score à atteindre pour confirmer l'Iqama (+100 par tranche vocale de 100 ms => ~2,0 secondes de voix)
     private static final int SCORE_REQUIS = 2000;
 
-    // Fréquences de coupure de la bande vocale humaine (en Hertz)
-    private static final double FREQ_COUPE_BASSE = 300.0;   // élimine chocs, pas, portes, clim
-    private static final double FREQ_COUPE_HAUTE = 3400.0;  // élimine sifflements et souffles aigus
+    // Fréquences de coupure du filtre vocal (en Hertz)
+    private static final double FREQ_COUPE_BASSE = 200.0;   // élimine chocs sourds, portes, clim, vent grave
+    private static final double FREQ_COUPE_CORDES = 1150.0; // bande principale des voyelles / cordes vocales
+    private static final double FREQ_COUPE_HAUTE = 3400.0;  // limite haute de la voix humaine
 
-    // Durée d'affichage du message "Bruit ignoré" à l'écran pour qu'il soit bien lisible (en ms)
+    // Seuil de périodicité (autocorrélation normalisée entre 0 et 1) prouvant que les cordes vocales vibrent
+    private static final double PERIODICITE_MIN_CORDES_VOCALES = 0.45;
+
+    // Durée d'affichage du message "Chuchotement / bruit ignoré" à l'écran (en ms)
     private static final long DUREE_AFFICHAGE_BRUIT_MS = 900L;
 
     private static final float[] FREQUENCES_ESSAI = { 16000f, 44100f, 48000f, 8000f };
@@ -54,14 +61,15 @@ public class IqamaVoiceDetector {
     private volatile long lastNoiseIgnoredTimeMs = 0L;
     private volatile TargetDataLine line;
 
-    private volatile int threshold = 1200;          // seuil minimal réglé dans l'administration
+    private volatile int threshold = 2500;          // seuil minimal (2500 par défaut : exige une voix claire)
     private volatile String preferredMixerName = ""; // nom du micro choisi ("" = micro par défaut)
     private Runnable onIqamaDetected;
 
-    // Mémoire interne du filtre passe-bande entre deux tranches consécutives de 100 ms
+    // Mémoire interne des filtres entre deux tranches consécutives de 100 ms
     private double filtrePrevX = 0.0;
     private double filtrePrevHp = 0.0;
-    private double filtrePrevLp = 0.0;
+    private double filtrePrevLpVoix = 0.0;
+    private double filtrePrevLpCordes = 0.0;
     private int scoreCourant = 0;
 
     public void setThreshold(int threshold) {
@@ -81,7 +89,7 @@ public class IqamaVoiceDetector {
     }
 
     /**
-     * Niveau sonore filtré dans la bande de la voix humaine (300 - 3400 Hz).
+     * Niveau sonore filtré dans la bande de la voix humaine (200 - 3400 Hz).
      */
     public int getLastRms() {
         return lastRms;
@@ -185,7 +193,8 @@ public class IqamaVoiceDetector {
     public void reinitialiserEtatAnalyse() {
         filtrePrevX = 0.0;
         filtrePrevHp = 0.0;
-        filtrePrevLp = 0.0;
+        filtrePrevLpVoix = 0.0;
+        filtrePrevLpCordes = 0.0;
         scoreCourant = 0;
         ambientRms = 120.0;
         lastRms = 0;
@@ -214,7 +223,6 @@ public class IqamaVoiceDetector {
      * Ouvre le microphone choisi (ou le microphone par défaut du système en secours).
      */
     private TargetDataLine ouvrirMicrophone(AudioFormat[] formatRetenu) throws Exception {
-        // 1. Si un microphone précis a été choisi dans l'administration, on essaie de l'ouvrir
         String nomChoisi = preferredMixerName;
         if (nomChoisi != null && !nomChoisi.isEmpty()) {
             for (Mixer.Info infoMixer : AudioSystem.getMixerInfo()) {
@@ -232,7 +240,6 @@ public class IqamaVoiceDetector {
             }
         }
 
-        // 2. Sinon (ou si le micro choisi a été débranché), on prend le micro par défaut du système
         for (float freq : FREQUENCES_ESSAI) {
             AudioFormat essai = new AudioFormat(freq, 16, 1, true, false);
             DataLine.Info infoLigne = new DataLine.Info(TargetDataLine.class, essai);
@@ -260,7 +267,7 @@ public class IqamaVoiceDetector {
 
             float sampleRate = format.getSampleRate();
             int echantillonsParTranche = (int) (sampleRate / 10); // 100 ms d'audio
-            byte[] tamponOctets = new byte[echantillonsParTranche * 2]; // 2 octets par échantillon (16 bits)
+            byte[] tamponOctets = new byte[echantillonsParTranche * 2];
 
             ligne.open(format, tamponOctets.length * 4);
             ligne.start();
@@ -272,10 +279,8 @@ public class IqamaVoiceDetector {
                     continue;
                 }
 
-                // Exécute les 4 étapes du traitement du signal sur cette tranche de 100 ms
                 traiterTrancheAudio(tamponOctets, octetsLus, sampleRate);
 
-                // Vérifie si le score de confirmation a atteint 100 %
                 if (scoreCourant >= SCORE_REQUIS && onIqamaDetected != null) {
                     System.out.println("[IqamaVoiceDetector] Iqama confirmée ! (RMS vocal=" + lastRms
                             + ", bruit ambiant=" + getAmbientRms() + ")");
@@ -295,7 +300,6 @@ public class IqamaVoiceDetector {
 
     /**
      * Analyse une tranche audio de 100 ms à travers les 4 étapes du pipeline DSP.
-     * (Méthode publique pour pouvoir également la valider dans les tests unitaires.)
      */
     public SignalState traiterTrancheAudio(byte[] octets, int nombreOctets, float frequenceEchantillonnage) {
         int n = nombreOctets / 2;
@@ -322,66 +326,80 @@ public class IqamaVoiceDetector {
         }
         int rmsBrut = (int) Math.sqrt(sommeCarresBruts / n);
 
-        // --- ÉTAPE 2 : Filtre passe-bande Voix Humaine (300 Hz - 3400 Hz) & analyse temporelle ---
-        // Coefficients RC discrets classiques : passe-haut (300 Hz) puis passe-bas (3400 Hz)
+        // --- ÉTAPE 2 : Filtrage fréquentiel (Cordes vocales vs Souffle/Chuchotement) ---
         double dt = 1.0 / frequenceEchantillonnage;
         double rcHaut = 1.0 / (2.0 * Math.PI * FREQ_COUPE_BASSE);
         double alphaHaut = rcHaut / (rcHaut + dt);
 
-        double rcBas = 1.0 / (2.0 * Math.PI * FREQ_COUPE_HAUTE);
-        double alphaBas = dt / (rcBas + dt);
+        double rcBasVoix = 1.0 / (2.0 * Math.PI * FREQ_COUPE_HAUTE);
+        double alphaBasVoix = dt / (rcBasVoix + dt);
 
+        double rcBasCordes = 1.0 / (2.0 * Math.PI * FREQ_COUPE_CORDES);
+        double alphaBasCordes = dt / (rcBasCordes + dt);
+
+        double[] signalVoix = new double[n];
         double sommeCarresVoix = 0.0;
+        double sommeCarresCordes = 0.0;
+        double sommeCarresSouffle = 0.0;
         int passagesParZero = 0;
 
-        // Découpage en 4 sous-fenêtres de 25 ms pour distinguer une syllabe vocale d'un choc bref
         int tailleSousFenetre = Math.max(1, n / 4);
         double[] energieSousFenetre = new double[4];
         int[] compteSousFenetre = new int[4];
 
         double prevX = filtrePrevX;
         double prevHp = filtrePrevHp;
-        double prevLp = filtrePrevLp;
+        double prevLpVoix = filtrePrevLpVoix;
+        double prevLpCordes = filtrePrevLpCordes;
 
         for (int i = 0; i < n; i++) {
             double x = bruts[i];
-            // 1) Passe-haut 300 Hz : élimine coups sur la table, portes, climatisation
+            // 1) Passe-haut 200 Hz : élimine chocs sourds, portes, pas, vent direct sur le micro
             double hp = alphaHaut * (prevHp + x - prevX);
-            // 2) Passe-bas 3400 Hz : élimine souffles et sifflements aigus
-            double voix = prevLp + alphaBas * (hp - prevLp);
+            // 2) Bande vocale complète (200 - 3400 Hz)
+            double voix = prevLpVoix + alphaBasVoix * (hp - prevLpVoix);
+            // 3) Sous-bande des cordes vocales / voyelles (200 - 1150 Hz)
+            double cordes = prevLpCordes + alphaBasCordes * (hp - prevLpCordes);
+            // 4) Sous-bande aiguë de souffle / friction / chuchotement (1150 - 3400 Hz)
+            double souffle = voix - cordes;
 
-            if (i > 0 && ((voix >= 0 && prevLp < 0) || (voix < 0 && prevLp >= 0))) {
+            if (i > 0 && ((voix >= 0 && prevLpVoix < 0) || (voix < 0 && prevLpVoix >= 0))) {
                 passagesParZero++;
             }
 
             prevX = x;
             prevHp = hp;
-            prevLp = voix;
+            prevLpVoix = voix;
+            prevLpCordes = cordes;
 
-            double carre = voix * voix;
-            sommeCarresVoix += carre;
+            signalVoix[i] = voix;
+            double carreVoix = voix * voix;
+            sommeCarresVoix += carreVoix;
+            sommeCarresCordes += cordes * cordes;
+            sommeCarresSouffle += souffle * souffle;
 
             int indexSousFenetre = Math.min(3, i / tailleSousFenetre);
-            energieSousFenetre[indexSousFenetre] += carre;
+            energieSousFenetre[indexSousFenetre] += carreVoix;
             compteSousFenetre[indexSousFenetre]++;
         }
 
         filtrePrevX = prevX;
         filtrePrevHp = prevHp;
-        filtrePrevLp = prevLp;
+        filtrePrevLpVoix = prevLpVoix;
+        filtrePrevLpCordes = prevLpCordes;
 
         int rmsVoix = (int) Math.sqrt(sommeCarresVoix / n);
+        double rmsCordes = Math.sqrt(sommeCarresCordes / n);
+        double rmsSouffle = Math.sqrt(sommeCarresSouffle / n);
         lastRawRms = rmsBrut;
         lastRms = rmsVoix;
 
-        // Fréquence moyenne d'oscillation (Zero-Crossing Rate converti en Hz)
         double dureeTrancheSec = n / (double) frequenceEchantillonnage;
         double zcrHz = passagesParZero / (2.0 * dureeTrancheSec);
 
         // --- ÉTAPE 3 : Seuil dynamique adapté au bruit ambiant de la salle ---
         int seuilDynamique = getEffectiveThreshold();
 
-        // Comptage des sous-fenêtres de 25 ms réellement actives (continuité d'une syllabe parlée)
         int sousFenetresActives = 0;
         double seuilSousFenetre = seuilDynamique * 0.55;
         for (int q = 0; q < 4; q++) {
@@ -393,31 +411,41 @@ public class IqamaVoiceDetector {
             }
         }
 
-        // --- ÉTAPE 4 : Classification (Voix humaine vs Bruit parasite vs Calme) & Score ---
+        // --- ÉTAPE 4 : Classification (Voix haute vs Chuchotement / Bruit vs Calme) ---
         boolean niveauVoixFort = (rmsVoix >= seuilDynamique);
         boolean niveauBrutFort = (rmsBrut >= seuilDynamique);
+        // Un chuchotement peut être un peu plus faible que le seuil mais quand même audible (> 45 % du seuil)
+        boolean activiteAudible = (rmsBrut >= seuilDynamique * 0.45) || (rmsVoix >= seuilDynamique * 0.45);
 
-        // Les 3 signatures physiques d'une voix humaine récitant l'Iqama :
-        boolean energieDansBandeVocale = (rmsVoix >= rmsBrut * 0.40);     // pas un choc grave sourd
-        boolean frequenceOscillationVocale = (zcrHz >= 70.0 && zcrHz <= 2900.0); // ni bourdonnement ni souffle pur
-        boolean syllabeSoutenue = (sousFenetresActives >= 3);             // dure au moins 75 ms (pas un clap/choc bref)
+        boolean estVraieVoixParlee = false;
+        if (niveauVoixFort) {
+            boolean energieDansBandeVocale = (rmsVoix >= rmsBrut * 0.45);
+            boolean voyellesDominentSouffle = (rmsCordes >= rmsSouffle * 0.75);
+            boolean oscillationVocale = (zcrHz >= 75.0 && zcrHz <= 1650.0);
+            boolean syllabeSoutenue = (sousFenetresActives >= 3);
+
+            if (energieDansBandeVocale && voyellesDominentSouffle && oscillationVocale && syllabeSoutenue) {
+                // Vérification finale anti-chuchotement : les cordes vocales vibrent-elles périodiquement ?
+                double periodicite = calculerPeriodiciteCordesVocales(signalVoix, n, frequenceEchantillonnage);
+                estVraieVoixParlee = (periodicite >= PERIODICITE_MIN_CORDES_VOCALES);
+            }
+        }
 
         SignalState nouvelEtat;
-        if (niveauVoixFort && energieDansBandeVocale && frequenceOscillationVocale && syllabeSoutenue) {
-            // Voix humaine confirmée sur cette tranche : le score progresse
+        if (estVraieVoixParlee) {
+            // Vraie voix humaine à haute voix (cordes vocales actives) : le score monte
             nouvelEtat = SignalState.VOICE_DETECTED;
             scoreCourant = Math.min(SCORE_REQUIS, scoreCourant + 100);
-        } else if (niveauBrutFort || niveauVoixFort) {
-            // Son fort mais rejeté par l'un des critères (ex: coup sur la table, claquement de mains)
+        } else if (niveauBrutFort || niveauVoixFort || (activiteAudible && rmsSouffle > rmsCordes * 1.15)) {
+            // Son rejeté : chuchotement (souffle non périodique), coup sur la table ou bruit parasite
             nouvelEtat = SignalState.NOISE_IGNORED;
             lastNoiseIgnoredTimeMs = System.currentTimeMillis();
-            scoreCourant = Math.max(0, scoreCourant - 50);
+            scoreCourant = Math.max(0, scoreCourant - 60);
         } else {
-            // Calme (ou courte respiration du muezzin entre deux phrases)
+            // Calme (ou courte respiration naturelle du muezzin entre deux paroles)
             nouvelEtat = SignalState.SILENCE;
             scoreCourant = Math.max(0, scoreCourant - 30);
 
-            // Mise à jour douce du bruit ambiant uniquement pendant les moments calmes
             if (rmsVoix < ambientRms) {
                 ambientRms = 0.90 * ambientRms + 0.10 * rmsVoix;
             } else {
@@ -428,5 +456,60 @@ public class IqamaVoiceDetector {
         lastSignalState = nouvelEtat;
         confirmationPercent = Math.min(100, (scoreCourant * 100) / SCORE_REQUIS);
         return nouvelEtat;
+    }
+
+    /**
+     * Mesure la régularité périodique du signal vocal par autocorrélation normalisée (entre 0.0 et 1.0)
+     * sur les périodes fondamentales de la voix humaine (80 Hz à 450 Hz).
+     *  - Voix parlée / récitée (vibration des cordes vocales) : >= 0.45 (souvent 0.65 à 0.95)
+     *  - Chuchotement ou souffle d'air (turbulence aléatoire) : < 0.35
+     */
+    private double calculerPeriodiciteCordesVocales(double[] signal, int n, float sampleRate) {
+        int lagMin = Math.max(2, (int) (sampleRate / 450.0)); // période min (~2,2 ms)
+        int lagMax = Math.min(n / 2, (int) (sampleRate / 80.0)); // période max (~12,5 ms)
+        if (lagMax <= lagMin) {
+            return 0.0;
+        }
+
+        // Fenêtre d'analyse de 50 ms prise au cœur de la tranche de 100 ms
+        int debut = n / 5;
+        int longueurFenetre = Math.min((int) (sampleRate * 0.05), n - debut - lagMax);
+        if (longueurFenetre < 32) {
+            debut = 0;
+            longueurFenetre = n - lagMax;
+        }
+        if (longueurFenetre <= 16) {
+            return 0.0;
+        }
+
+        int pas = (sampleRate > 24000f) ? 2 : 1;
+
+        double energieOrigine = 0.0;
+        for (int i = 0; i < longueurFenetre; i += pas) {
+            double s = signal[debut + i];
+            energieOrigine += s * s;
+        }
+        if (energieOrigine <= 1.0) {
+            return 0.0;
+        }
+
+        double maxCorrelation = 0.0;
+        for (int lag = lagMin; lag <= lagMax; lag += pas) {
+            double produitCroise = 0.0;
+            double energieDecalee = 0.0;
+            for (int i = 0; i < longueurFenetre; i += pas) {
+                double s1 = signal[debut + i];
+                double s2 = signal[debut + i + lag];
+                produitCroise += s1 * s2;
+                energieDecalee += s2 * s2;
+            }
+            if (energieDecalee > 1.0) {
+                double correlation = produitCroise / Math.sqrt(energieOrigine * energieDecalee);
+                if (correlation > maxCorrelation) {
+                    maxCorrelation = correlation;
+                }
+            }
+        }
+        return maxCorrelation;
     }
 }

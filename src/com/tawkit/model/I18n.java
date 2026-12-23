@@ -87,8 +87,8 @@ public class I18n {
         ajouter("btn.mic.stop", "إيقاف اختبار الميكروفون", "Arrêter le test du microphone");
         ajouter("mic.inactive", "الميكروفون غير نشط (اضغط بدء الاختبار)", "Micro inactif (cliquez sur Tester)");
         ajouter("mic.active", "صوت مصفّى : ", "RMS vocal : ");
-        ajouter("mic.exceeded", " [✓ صوت بشري مكتشف!]", " [✓ VOIX HUMAINE DÉTECTÉE]");
-        ajouter("mic.noise.ignored", " [✗ ضجيج عابر تم تجاهله]", " [✗ Bruit parasite ignoré]");
+        ajouter("mic.exceeded", " [✓ صوت بشري جهوري مكتشف!]", " [✓ VOIX HUMAINE DÉTECTÉE]");
+        ajouter("mic.noise.ignored", " [✗ همس أو ضجيج عابر تم تجاهله]", " [✗ Chuchotement / bruit ignoré]");
         ajouter("mic.ambient.info", "تأكيد الإقامة : %d%%  |  ضوضاء القاعة : %d  |  العتبة الديناميكية : %d", "Confirmation : %d%%  |  Bruit ambiant : %d  |  Seuil dynamique : %d");
 
         // Boutons généraux

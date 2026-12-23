@@ -41,6 +41,17 @@ public class TestIntegration {
             cm.setVoiceGuardSeconds(25);
             assert cm.getVoiceGuardSeconds() == 25;
 
+            // Test des décalages manuels d'horaires de prière
+            assert cm.getPrayerOffsetMinutes("Fajr") == 0;
+            cm.setPrayerOffsetMinutes("Maghrib", 3);
+            cm.setPrayerOffsetMinutes("Fajr", -2);
+            DailyPrayerTimes base = new DailyPrayerTimes(
+                    LocalTime.of(6, 14), LocalTime.of(7, 34), LocalTime.of(12, 50),
+                    LocalTime.of(15, 30), LocalTime.of(17, 40), LocalTime.of(19, 10));
+            DailyPrayerTimes ajuste = cm.applyPrayerOffsets(base);
+            assert ajuste.getFajr().equals(LocalTime.of(6, 12));
+            assert ajuste.getMaghrib().equals(LocalTime.of(17, 43));
+
             // Test des minuteurs d'Iqama : on change la valeur de l'Asr, les autres ne bougent pas
             cm.setIqamaMinutes("Asr", 15);
             assert cm.getIqamaMinutes("asr") == 15;

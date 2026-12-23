@@ -36,6 +36,8 @@ public class ConfigManager {
     private static final String KEY_CLOCK_24H = "clock.format24";
     // Pour l'Iqama il y a une clé par prière : "iqama.fajr", "iqama.dohr", "iqama.asr"...
     private static final String PREFIXE_IQAMA = "iqama.";
+    // Décalage manuel en minutes par horaire : "prayer.offset.fajr", "prayer.offset.chourouq", etc.
+    private static final String PREFIXE_OFFSET_PRIERE = "prayer.offset.";
 
     // La valeur par défaut de chaque paramètre : { clé, valeur }
     private static final String[][] VALEURS_PAR_DEFAUT = {
@@ -47,6 +49,12 @@ public class ConfigManager {
         { PREFIXE_IQAMA + "asr", "10" },
         { PREFIXE_IQAMA + "maghrib", "10" },
         { PREFIXE_IQAMA + "icha", "10" },
+        { PREFIXE_OFFSET_PRIERE + "fajr", "0" },
+        { PREFIXE_OFFSET_PRIERE + "chourouq", "0" },
+        { PREFIXE_OFFSET_PRIERE + "dohr", "0" },
+        { PREFIXE_OFFSET_PRIERE + "asr", "0" },
+        { PREFIXE_OFFSET_PRIERE + "maghrib", "0" },
+        { PREFIXE_OFFSET_PRIERE + "icha", "0" },
         { KEY_VOICE_ENABLED, "true" },
         { KEY_VOICE_THRESHOLD, "2500" },
         { KEY_VOICE_GUARD_SECONDS, "10" },
@@ -191,6 +199,38 @@ public class ConfigManager {
 
     public void setIqamaMinutes(String prayerName, int minutes) {
         proprietes.setProperty(PREFIXE_IQAMA + prayerName.toLowerCase(), String.valueOf(minutes));
+    }
+
+    // ================= Ajustement manuel des horaires de prière (en minutes) =================
+
+    public int getPrayerOffsetMinutes(String prayerName) {
+        if (prayerName == null) {
+            return 0;
+        }
+        return lireEntier(PREFIXE_OFFSET_PRIERE + prayerName.toLowerCase(), 0);
+    }
+
+    public void setPrayerOffsetMinutes(String prayerName, int offsetMinutes) {
+        if (prayerName != null) {
+            proprietes.setProperty(PREFIXE_OFFSET_PRIERE + prayerName.toLowerCase(), String.valueOf(offsetMinutes));
+        }
+    }
+
+    /**
+     * Applique les décalages manuels configurés aux 6 horaires d'une journée.
+     */
+    public DailyPrayerTimes applyPrayerOffsets(DailyPrayerTimes horairesBruts) {
+        if (horairesBruts == null) {
+            return null;
+        }
+        return horairesBruts.withOffsets(
+                getPrayerOffsetMinutes(DailyPrayerTimes.FAJR),
+                getPrayerOffsetMinutes(DailyPrayerTimes.CHOUROUQ),
+                getPrayerOffsetMinutes(DailyPrayerTimes.DOHR),
+                getPrayerOffsetMinutes(DailyPrayerTimes.ASR),
+                getPrayerOffsetMinutes(DailyPrayerTimes.MAGHRIB),
+                getPrayerOffsetMinutes(DailyPrayerTimes.ICHA)
+        );
     }
 
     // ================= Microphone =================

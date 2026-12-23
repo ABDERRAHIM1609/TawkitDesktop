@@ -56,7 +56,6 @@ public class BlackScreenPanel extends JPanel {
     private float animPhase = 0f;          // avancement de la petite animation du micro (0 à 1)
 
     private PrayerStateController stateController; // à qui on dit "l'Iqama a commencé"
-    private MainFrame mainFrame;                   // pour les boutons réduire / fenêtre / fermer
 
     // Couleurs sombres (non éblouissantes)
     private static final Color FOND_HAUT = new Color(15, 3, 6);
@@ -73,7 +72,7 @@ public class BlackScreenPanel extends JPanel {
     public BlackScreenPanel() {
         setLayout(new BorderLayout(0, 15));
         setBackground(Color.BLACK);
-        setBorder(new EmptyBorder(16, 30, 25, 25));
+        setBorder(new EmptyBorder(30, 40, 25, 40));
 
         add(creerZoneHaute(), BorderLayout.NORTH);
         add(creerZoneCentrale(), BorderLayout.CENTER);
@@ -94,33 +93,17 @@ public class BlackScreenPanel extends JPanel {
         this.stateController = stateController;
     }
 
-    public void setMainFrame(MainFrame mainFrame) {
-        this.mainFrame = mainFrame;
-    }
-
     private void declencherIqamaManuellement() {
         if (stateController != null) {
             stateController.finishIqamaWaiting();
         }
     }
 
-    // ================= Zone haute : boutons fenêtre + titre de la prière et rappels =================
+    // ================= Zone haute : titre de la prière et rappels =================
     private JPanel creerZoneHaute() {
-        JPanel boutonsFenetre = MainFrame.creerBarreControleFenetre(
-                () -> { if (mainFrame != null) mainFrame.minimizeWindow(); },
-                () -> { if (mainFrame != null) mainFrame.toggleFullScreen(); },
-                () -> { if (mainFrame != null) mainFrame.requestExit(); },
-                () -> (mainFrame == null || mainFrame.isUndecorated()),
-                true
-        );
-
-        JPanel barreHautFenetre = new JPanel(new BorderLayout());
-        barreHautFenetre.setOpaque(false);
-        barreHautFenetre.add(boutonsFenetre, BorderLayout.EAST);
-
-        JPanel centreTextes = new JPanel();
-        centreTextes.setLayout(new BoxLayout(centreTextes, BoxLayout.Y_AXIS));
-        centreTextes.setOpaque(false);
+        JPanel zone = new JPanel();
+        zone.setLayout(new BoxLayout(zone, BoxLayout.Y_AXIS));
+        zone.setOpaque(false);
 
         prayerTitleLabel = new JLabel("صلاة الظهر  •  Prière du Dohr", SwingConstants.CENTER);
         prayerTitleLabel.setAlignmentX(0.5f);
@@ -137,16 +120,11 @@ public class BlackScreenPanel extends JPanel {
         rappelLabel.setFont(Polices.texte(Font.PLAIN, 16));
         rappelLabel.setForeground(GRIS);
 
-        centreTextes.add(prayerTitleLabel);
-        centreTextes.add(Box.createVerticalStrut(4));
-        centreTextes.add(duaLabel);
-        centreTextes.add(Box.createVerticalStrut(6));
-        centreTextes.add(rappelLabel);
-
-        JPanel zone = new JPanel(new BorderLayout(0, 2));
-        zone.setOpaque(false);
-        zone.add(barreHautFenetre, BorderLayout.NORTH);
-        zone.add(centreTextes, BorderLayout.CENTER);
+        zone.add(prayerTitleLabel);
+        zone.add(Box.createVerticalStrut(4));
+        zone.add(duaLabel);
+        zone.add(Box.createVerticalStrut(6));
+        zone.add(rappelLabel);
         return zone;
     }
 

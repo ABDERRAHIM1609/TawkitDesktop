@@ -54,9 +54,12 @@ public class I18n {
         ajouter("weather.minmax", "الصغرى / الكبرى :", "Min / Max :");
 
         // Onglet 2 : Horaires & Calendrier
-        ajouter("schedule.section", "ملف مواقيت الصلاة (CSV أو XML)", "Fichier des Horaires de Prière (CSV ou XML)");
+        ajouter("schedule.section", "ملف مواقيت الصلاة والتعديل اليدوي (دقائق)", "Horaires de Prière & Ajustement Manuel ( Décalage )");
         ajouter("city.csv", "المدينة / ملف المواقيت :", "Ville / Fichier d'horaires :");
-        ajouter("today.times.title", "مواقيت صلاة اليوم حسب التقويم المختار :", "Horaires du jour selon le calendrier choisi :");
+        ajouter("today.times.title", "مواقيت اليوم وتعديل الدقائق يدوياً لكل صلاة (- / +) :", "Horaires du jour & décalage manuel en minutes (- / +) :");
+        ajouter("offset.quick", "تعديل سريع للكل :", "Décalage global rapide :");
+        ajouter("offset.reset", "0 د (إعادة ضبط)", "0 min (Reset)");
+        ajouter("offset.unit", "د", "min");
         ajouter("calendar.section", "صلاة الضحى والتقويم الهجري", "Délai Duha & Calendrier Hégirien");
         ajouter("hijri.adj", "تعديل التاريخ الهجري (أيام) :", "Ajustement date Hégirienne (jours) :");
         ajouter("duha.offset", "وقت صلاة الضحى بعد الشروق (دقائق) :", "Délai prière Duha après Shuruq (min) :");

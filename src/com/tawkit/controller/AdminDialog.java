@@ -127,6 +127,8 @@ public class AdminDialog extends JDialog {
     // Onglet 2 : Horaires & Calendrier
     private JComboBox<String> csvFilesCombo;
     private JPanel todayScheduleGrid;
+    private JSpinner[] prayerOffsetSpinners;
+    private JLabel[] prayerPreviewLabels;
     private JSpinner hijriSpinner;
     private JSpinner duhaOffsetSpinner;
     private JLabel duhaPreviewLabel;
@@ -404,12 +406,64 @@ public class AdminDialog extends JDialog {
     private JScrollPane buildTab2ScheduleAndCalendar() {
         JPanel page = creerPageOnglet();
 
-        // 1. Choix du fichier CSV (la ville) et aperçu des horaires d'aujourd'hui
+        // 1. Choix du fichier CSV/XML (la ville) + ajustement manuel en minutes de chaque prière
         JPanel carteCsv = createCardPanel(I18n.get("schedule.section"));
         carteCsv.setLayout(new BorderLayout(10, 10));
 
-        todayScheduleGrid = new JPanel(new GridLayout(1, 6, 8, 0));
+        todayScheduleGrid = new JPanel(new GridLayout(1, HORAIRES_AFFICHES.length, 8, 0));
         todayScheduleGrid.setOpaque(false);
+
+        prayerOffsetSpinners = new JSpinner[HORAIRES_AFFICHES.length];
+        prayerPreviewLabels = new JLabel[HORAIRES_AFFICHES.length];
+
+        for (int i = 0; i < HORAIRES_AFFICHES.length; i++) {
+            String clePriere = HORAIRES_AFFICHES[i][0];
+            String nomLatinTxt = HORAIRES_AFFICHES[i][1];
+
+            JLabel nomArabe = new JLabel(DailyPrayerTimes.getArabicName(clePriere), SwingConstants.CENTER);
+            nomArabe.setAlignmentX(0.5f);
+            nomArabe.setFont(Polices.arabe(Font.BOLD, 18));
+            nomArabe.setForeground(COLOR_CRIMSON_DARK);
+
+            JLabel nomLatin = new JLabel(nomLatinTxt, SwingConstants.CENTER);
+            nomLatin.setAlignmentX(0.5f);
+            nomLatin.setFont(Polices.texte(Font.PLAIN, 11));
+            nomLatin.setForeground(Color.GRAY);
+
+            JLabel heureLabel = new JLabel("--:--", SwingConstants.CENTER);
+            heureLabel.setAlignmentX(0.5f);
+            heureLabel.setFont(Polices.texte(Font.BOLD, 16));
+            prayerPreviewLabels[i] = heureLabel;
+
+            int decalageActuel = configManager.getPrayerOffsetMinutes(clePriere);
+            JSpinner spinnerOffset = new JSpinner(new SpinnerNumberModel(decalageActuel, -720, 720, 1));
+            spinnerOffset.setFont(Polices.texte(Font.BOLD, 13));
+            spinnerOffset.setMaximumSize(new Dimension(78, 28));
+            spinnerOffset.setAlignmentX(0.5f);
+            spinnerOffset.addChangeListener(e -> refreshSchedulePreviewGrid());
+            prayerOffsetSpinners[i] = spinnerOffset;
+
+            JLabel uniteLbl = new JLabel(I18n.get("offset.unit") + " (-/+)", SwingConstants.CENTER);
+            uniteLbl.setAlignmentX(0.5f);
+            uniteLbl.setFont(Polices.texte(Font.PLAIN, 11));
+            uniteLbl.setForeground(Color.GRAY);
+
+            JPanel puce = new JPanel();
+            puce.setLayout(new BoxLayout(puce, BoxLayout.Y_AXIS));
+            puce.setBackground(Color.WHITE);
+            puce.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
+                    BorderFactory.createEmptyBorder(6, 6, 8, 6)));
+            puce.add(nomArabe);
+            puce.add(nomLatin);
+            puce.add(Box.createVerticalStrut(4));
+            puce.add(heureLabel);
+            puce.add(Box.createVerticalStrut(6));
+            puce.add(spinnerOffset);
+            puce.add(Box.createVerticalStrut(2));
+            puce.add(uniteLbl);
+            todayScheduleGrid.add(puce);
+        }
 
         csvFilesCombo = new JComboBox<>(scanAvailableCsvFiles());
         csvFilesCombo.setRenderer(new DefaultListCellRenderer() {
@@ -418,7 +472,7 @@ public class AdminDialog extends JDialog {
                                                           boolean isSelected, boolean cellHasFocus) {
                 JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 if (value != null) {
-                    label.setText(getMoroccanCityLabel((String) value)); // on affiche le nom de la ville
+                    label.setText(getMoroccanCityLabel((String) value));
                 }
                 return label;
             }
@@ -432,14 +486,45 @@ public class AdminDialog extends JDialog {
         ligneCsv.add(new JLabel(I18n.get("city.csv")));
         ligneCsv.add(csvFilesCombo);
 
+        // Boutons rapides pour décaler tous les horaires d'un coup (ex: +60 min GMT+1, -1/+1 min, ou Reset 0)
+        JPanel barreDecalageRapide = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
+        barreDecalageRapide.setOpaque(false);
+        barreDecalageRapide.add(new JLabel(I18n.get("offset.quick")));
+
+        JButton btnResetZero = createMiniButton(I18n.get("offset.reset"));
+        btnResetZero.addActionListener(e -> appliquerDecalageGlobalFixe(0));
+        barreDecalageRapide.add(btnResetZero);
+
+        JButton btnMoins60 = createMiniButton("-60 " + I18n.get("offset.unit"));
+        btnMoins60.addActionListener(e -> appliquerDecalageGlobalFixe(-60));
+        barreDecalageRapide.add(btnMoins60);
+
+        JButton btnPlus60 = createMiniButton("+60 " + I18n.get("offset.unit") + " (GMT+1)");
+        btnPlus60.addActionListener(e -> appliquerDecalageGlobalFixe(60));
+        barreDecalageRapide.add(btnPlus60);
+
+        JButton btnMoins1 = createMiniButton("-1 " + I18n.get("offset.unit"));
+        btnMoins1.addActionListener(e -> ajouterDecalageGlobalRelatif(-1));
+        barreDecalageRapide.add(btnMoins1);
+
+        JButton btnPlus1 = createMiniButton("+1 " + I18n.get("offset.unit"));
+        btnPlus1.addActionListener(e -> ajouterDecalageGlobalRelatif(1));
+        barreDecalageRapide.add(btnPlus1);
+
+        JPanel hautCarte = new JPanel();
+        hautCarte.setLayout(new BoxLayout(hautCarte, BoxLayout.Y_AXIS));
+        hautCarte.setOpaque(false);
+        hautCarte.add(ligneCsv);
+        hautCarte.add(Box.createVerticalStrut(4));
+        hautCarte.add(barreDecalageRapide);
+
         JPanel apercuHoraires = new JPanel(new BorderLayout(5, 5));
         apercuHoraires.setOpaque(false);
         apercuHoraires.add(new JLabel(I18n.get("today.times.title")), BorderLayout.NORTH);
         apercuHoraires.add(todayScheduleGrid, BorderLayout.CENTER);
 
-        carteCsv.add(ligneCsv, BorderLayout.NORTH);
+        carteCsv.add(hautCarte, BorderLayout.NORTH);
         carteCsv.add(apercuHoraires, BorderLayout.CENTER);
-        refreshSchedulePreviewGrid();
 
         page.add(carteCsv);
         page.add(Box.createVerticalStrut(14));
@@ -488,63 +573,75 @@ public class AdminDialog extends JDialog {
         carteHorloge.add(clock12Radio);
 
         page.add(carteHorloge);
+        refreshSchedulePreviewGrid();
         return new JScrollPane(page);
     }
 
-    /**
-     * Affiche l'heure du Duha qui résulte du délai choisi.
-     */
-    private void updateDuhaPreview() {
-        int delai = (Integer) duhaOffsetSpinner.getValue();
-        String heureDuha = scheduleLoader.getTodaySchedule().getDuha(delai).toString();
-        duhaPreviewLabel.setText(" → " + I18n.get("duha.preview") + " " + heureDuha);
+    private void appliquerDecalageGlobalFixe(int minutes) {
+        if (prayerOffsetSpinners == null) {
+            return;
+        }
+        for (JSpinner sp : prayerOffsetSpinners) {
+            sp.setValue(minutes);
+        }
     }
 
-    /**
-     * Affiche les 6 horaires d'aujourd'hui du fichier CSV choisi dans la liste.
-     */
-    private void refreshSchedulePreviewGrid() {
-        todayScheduleGrid.removeAll();
+    private void ajouterDecalageGlobalRelatif(int deltaMinutes) {
+        if (prayerOffsetSpinners == null) {
+            return;
+        }
+        for (JSpinner sp : prayerOffsetSpinners) {
+            int val = (Integer) sp.getValue();
+            int nouveau = Math.max(-720, Math.min(720, val + deltaMinutes));
+            sp.setValue(nouveau);
+        }
+    }
 
-        // Si l'administrateur a choisi un autre fichier que l'actuel, on le lit juste pour l'aperçu
-        String csvChoisi = (String) csvFilesCombo.getSelectedItem();
+    private DailyPrayerTimes getPreviewBaseSchedule() {
+        String csvChoisi = (csvFilesCombo != null) ? (String) csvFilesCombo.getSelectedItem() : null;
         CsvScheduleLoader loader = scheduleLoader;
         if (csvChoisi != null && !csvChoisi.equals(configManager.getCityCsv())) {
             loader = new CsvScheduleLoader(new File("resources/horaires", csvChoisi));
         }
-        DailyPrayerTimes aujourdhui = loader.getTodaySchedule();
+        return loader.getTodaySchedule();
+    }
 
-        for (String[] horaire : HORAIRES_AFFICHES) {
-            JLabel nomArabe = new JLabel(DailyPrayerTimes.getArabicName(horaire[0]), SwingConstants.CENTER);
-            nomArabe.setAlignmentX(0.5f);
-            nomArabe.setFont(Polices.arabe(Font.BOLD, 18));
-            nomArabe.setForeground(COLOR_CRIMSON_DARK);
-
-            JLabel nomLatin = new JLabel(horaire[1], SwingConstants.CENTER);
-            nomLatin.setAlignmentX(0.5f);
-            nomLatin.setFont(Polices.texte(Font.PLAIN, 11));
-            nomLatin.setForeground(Color.GRAY);
-
-            JLabel heure = new JLabel(aujourdhui.getTime(horaire[0]).toString(), SwingConstants.CENTER);
-            heure.setAlignmentX(0.5f);
-            heure.setFont(Polices.texte(Font.BOLD, 15));
-            heure.setForeground(Color.BLACK);
-
-            JPanel puce = new JPanel();
-            puce.setLayout(new BoxLayout(puce, BoxLayout.Y_AXIS));
-            puce.setBackground(Color.WHITE);
-            puce.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
-                    BorderFactory.createEmptyBorder(6, 6, 6, 6)));
-            puce.add(nomArabe);
-            puce.add(nomLatin);
-            puce.add(Box.createVerticalStrut(3));
-            puce.add(heure);
-            todayScheduleGrid.add(puce);
+    /**
+     * Affiche l'heure du Duha qui résulte du Chourouq (ajusté) + le délai choisi.
+     */
+    private void updateDuhaPreview() {
+        if (duhaOffsetSpinner == null || duhaPreviewLabel == null) {
+            return;
         }
+        int delai = (Integer) duhaOffsetSpinner.getValue();
+        int offsetChourouq = (prayerOffsetSpinners != null && prayerOffsetSpinners.length > 1)
+                ? (Integer) prayerOffsetSpinners[1].getValue()
+                : configManager.getPrayerOffsetMinutes(DailyPrayerTimes.CHOUROUQ);
+        String heureDuha = getPreviewBaseSchedule().getChourouq()
+                .plusMinutes(offsetChourouq)
+                .plusMinutes(Math.max(5, delai))
+                .toString();
+        duhaPreviewLabel.setText(" → " + I18n.get("duha.preview") + " " + heureDuha);
+    }
 
-        todayScheduleGrid.revalidate();
-        todayScheduleGrid.repaint();
+    /**
+     * Met à jour en direct les 6 horaires d'aujourd'hui selon la ville et les décalages en minutes.
+     */
+    private void refreshSchedulePreviewGrid() {
+        if (prayerPreviewLabels == null || prayerOffsetSpinners == null) {
+            return;
+        }
+        DailyPrayerTimes aujourdhuiBrut = getPreviewBaseSchedule();
+
+        for (int i = 0; i < HORAIRES_AFFICHES.length; i++) {
+            String clePriere = HORAIRES_AFFICHES[i][0];
+            int decalage = (Integer) prayerOffsetSpinners[i].getValue();
+            String heureFinale = aujourdhuiBrut.getTime(clePriere).plusMinutes(decalage).toString();
+
+            prayerPreviewLabels[i].setText(heureFinale);
+            prayerPreviewLabels[i].setForeground(decalage != 0 ? COLOR_GREEN : Color.BLACK);
+        }
+        updateDuhaPreview();
     }
 
     /**
@@ -1144,6 +1241,8 @@ public class AdminDialog extends JDialog {
         if (reponse == JOptionPane.YES_OPTION) {
             configManager.initDefaults();
             configManager.save();
+            scheduleLoader.loadFromFile(new File("resources/horaires", configManager.getCityCsv()));
+            timeCheckService.refreshTodayTimes();
             mainFrame.reloadUI();
             buildUI();
         }
@@ -1165,13 +1264,19 @@ public class AdminDialog extends JDialog {
         configManager.setWeatherMinMax(weatherMinMaxField.getText().trim());
         configManager.setAnnouncementText(announcementArea.getText().trim());
 
-        // Onglet 2 : si la ville a changé, on recharge le fichier d'horaires
+        // Onglet 2 : ville, décalages manuels des 6 horaires, calendrier et horloge
         String csvChoisi = (String) csvFilesCombo.getSelectedItem();
         if (csvChoisi != null && !csvChoisi.equals(configManager.getCityCsv())) {
             configManager.setCityCsv(csvChoisi);
             scheduleLoader.loadFromFile(new File("resources/horaires", csvChoisi));
-            timeCheckService.refreshTodayTimes();
         }
+        if (prayerOffsetSpinners != null) {
+            for (int i = 0; i < HORAIRES_AFFICHES.length; i++) {
+                configManager.setPrayerOffsetMinutes(HORAIRES_AFFICHES[i][0], (Integer) prayerOffsetSpinners[i].getValue());
+            }
+        }
+        timeCheckService.refreshTodayTimes();
+
         configManager.setHijriAdjustment((Integer) hijriSpinner.getValue());
         configManager.setDuhaOffset((Integer) duhaOffsetSpinner.getValue());
         configManager.setClock24h(clock24Radio.isSelected());

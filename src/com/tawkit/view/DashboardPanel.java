@@ -218,21 +218,37 @@ public class DashboardPanel extends JPanel {
     }
 
     /**
-     * À droite : l'heure du Chourouq (lever du soleil) et du Duha.
+     * À droite : les boutons de contrôle de la fenêtre (—, ❐, ✕) et les heures du Chourouq & Duha.
      */
     private JPanel creerCoteDroit(DailyPrayerTimes horaires) {
-        shuruqTimeLabel = creerLabel("", SwingConstants.RIGHT, Polices.arabe(Font.BOLD, 21), OR);
-        shuruqTimeLabel.setAlignmentX(1.0f);
-        duhaTimeLabel = creerLabel("", SwingConstants.RIGHT, Polices.arabe(Font.BOLD, 21), OR);
-        duhaTimeLabel.setAlignmentX(1.0f);
+        JPanel boutonsFenetre = MainFrame.creerBarreControleFenetre(
+                () -> { if (mainFrame != null) mainFrame.minimizeWindow(); },
+                () -> { if (mainFrame != null) mainFrame.toggleFullScreen(); },
+                () -> { if (mainFrame != null) mainFrame.requestExit(); },
+                () -> (mainFrame == null || mainFrame.isUndecorated()),
+                false
+        );
+        boutonsFenetre.setAlignmentX(1.0f);
+
+        shuruqTimeLabel = creerLabel("", SwingConstants.RIGHT, Polices.arabe(Font.BOLD, 20), OR);
+        JLabel separateur = creerLabel("  •  ", SwingConstants.CENTER, Polices.texte(Font.BOLD, 16), new Color(248, 222, 128, 170));
+        duhaTimeLabel = creerLabel("", SwingConstants.RIGHT, Polices.arabe(Font.BOLD, 20), OR);
         afficherChourouqEtDuha(horaires);
+
+        JPanel ligneHoraires = new JPanel();
+        ligneHoraires.setLayout(new BoxLayout(ligneHoraires, BoxLayout.X_AXIS));
+        ligneHoraires.setOpaque(false);
+        ligneHoraires.setAlignmentX(1.0f);
+        ligneHoraires.add(shuruqTimeLabel);
+        ligneHoraires.add(separateur);
+        ligneHoraires.add(duhaTimeLabel);
 
         JPanel cote = new JPanel();
         cote.setLayout(new BoxLayout(cote, BoxLayout.Y_AXIS));
         cote.setOpaque(false);
-        cote.add(shuruqTimeLabel);
-        cote.add(Box.createVerticalStrut(2));
-        cote.add(duhaTimeLabel);
+        cote.add(boutonsFenetre);
+        cote.add(Box.createVerticalStrut(4));
+        cote.add(ligneHoraires);
         return cote;
     }
 

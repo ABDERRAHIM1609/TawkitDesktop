@@ -17,34 +17,39 @@ public class AdhanAudioPlayer {
     private Clip clip;            // le lecteur audio de Java (null si rien ne joue)
     private Runnable onFinished;  // le code à exécuter quand l'Adhan se termine
 
-    public AdhanAudioPlayer() {
-        this(new File("resources/audio/adhan.wav"));
+    public AdhanAudioPlayer() {  // Constructeur par défaut (sans paramètre)
+        this.audioFile = new File("resources/audio/adhan.wav");
     }
 
-    public AdhanAudioPlayer(File audioFile) {
+    public AdhanAudioPlayer(File audioFile) {  // Constructeur si on a choisi file 
         this.audioFile = audioFile;
+        this.clip = null;  // you dont need to do it
+        this.onFinished = null; //  par defaut
     }
+
+
 
     /**
      * Lance la lecture de l'Adhan.
-     * @param onFinished code exécuté quand l'Adhan se termine tout seul (pas si on appelle stop())
+     * @param onFinished code exécuté quand l'Adhan se termine tout seul (pas si on appelle stop())  // commentaire Javadoc
      */
-    public void playAdhan(Runnable onFinished) {
+    public void playAdhan(Runnable onFinished) {  
         stop();
         this.onFinished = onFinished;
 
         if (!audioFile.exists()) {
-            System.err.println("[AdhanAudioPlayer] Fichier audio introuvable : " + audioFile.getAbsolutePath());
+            System.err.println("[AdhanAudioPlayer] Fichier audio introuvable : "   );
             terminer(); // pas de son : on passe directement à la suite pour ne pas bloquer le cycle
             return;
         }
 
         try {
             AudioInputStream flux = AudioSystem.getAudioInputStream(audioFile);
-            Clip lecteur = AudioSystem.getClip();
-            lecteur.open(flux);
-            clip = lecteur;
+            Clip lecteur = AudioSystem.getClip();   
+            lecteur.open(flux);                     
+            clip = lecteur;                          
 
+            
             // Java nous prévient avec un événement STOP quand la piste est terminée.
             // On vérifie "lecteur == clip" pour ignorer le STOP d'un ancien lecteur déjà remplacé.
             lecteur.addLineListener(event -> {
@@ -103,3 +108,4 @@ public class AdhanAudioPlayer {
         return (clip != null) ? clip.getMicrosecondLength() : 0;
     }
 }
+

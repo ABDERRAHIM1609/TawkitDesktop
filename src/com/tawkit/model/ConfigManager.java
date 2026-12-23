@@ -25,6 +25,7 @@ public class ConfigManager {
     private static final String KEY_VOICE_ENABLED = "voice.enabled";
     private static final String KEY_VOICE_THRESHOLD = "voice.threshold";
     private static final String KEY_VOICE_GUARD_SECONDS = "voice.guard.seconds";
+    private static final String KEY_VOICE_PAUSE_MS = "voice.pause.ms";
     private static final String KEY_VOICE_DEVICE = "voice.device";
     private static final String KEY_HIJRI_ADJUSTMENT = "hijri.adjustment";
     private static final String KEY_ANNOUNCEMENT_TEXT = "announcement.text";
@@ -49,6 +50,7 @@ public class ConfigManager {
         { KEY_VOICE_ENABLED, "true" },
         { KEY_VOICE_THRESHOLD, "2500" },
         { KEY_VOICE_GUARD_SECONDS, "10" },
+        { KEY_VOICE_PAUSE_MS, "2500" },
         { KEY_VOICE_DEVICE, "" },
         { KEY_HIJRI_ADJUSTMENT, "0" },
         { KEY_ANNOUNCEMENT_TEXT, "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم" },
@@ -215,6 +217,15 @@ public class ConfigManager {
 
     public void setVoiceGuardSeconds(int seconds) {
         proprietes.setProperty(KEY_VOICE_GUARD_SECONDS, String.valueOf(Math.max(0, seconds)));
+    }
+
+    public int getVoicePauseMs() {
+        return Math.max(0, Math.min(15000, lireEntier(KEY_VOICE_PAUSE_MS, 2500)));
+    }
+
+    public void setVoicePauseMs(int millis) {
+        int borne = Math.max(0, Math.min(15000, millis));
+        proprietes.setProperty(KEY_VOICE_PAUSE_MS, String.valueOf(borne));
     }
 
     public String getVoiceDevice() {

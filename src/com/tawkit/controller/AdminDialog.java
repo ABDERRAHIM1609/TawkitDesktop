@@ -142,6 +142,7 @@ public class AdminDialog extends JDialog {
     private JCheckBox voiceEnabledCheck;
     private JComboBox<String> micDeviceCombo;
     private JSpinner guardDelaySpinner;
+    private JSpinner pauseHoldSpinner;
     private JSlider thresholdSlider;
     private JProgressBar micLiveProgressBar;
     private JProgressBar micConfirmProgressBar;
@@ -799,10 +800,65 @@ public class AdminDialog extends JDialog {
         micTestButton.setFont(Polices.texte(Font.BOLD, 13));
         micTestButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         micTestButton.addActionListener(e -> toggleMicTest());
+
+        // Petit bouton discret ("presque caché") pour déplier les réglages avancés
+        JButton btnOptionsAvancees = new JButton(I18n.get("voice.advanced.show"));
+        btnOptionsAvancees.setFont(Polices.texte(Font.PLAIN, 11));
+        btnOptionsAvancees.setForeground(new Color(140, 145, 152));
+        btnOptionsAvancees.setContentAreaFilled(false);
+        btnOptionsAvancees.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+        btnOptionsAvancees.setFocusPainted(false);
+        btnOptionsAvancees.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        JPanel barreBoutonTest = new JPanel(new BorderLayout(10, 0));
+        barreBoutonTest.setOpaque(false);
+        barreBoutonTest.add(micTestButton, BorderLayout.LINE_START);
+        barreBoutonTest.add(btnOptionsAvancees, BorderLayout.LINE_END);
+
         GridBagConstraints ligneBouton = creerContraintes();
         ligneBouton.gridx = 1;
         ligneBouton.gridy = 6;
-        carteVoix.add(micTestButton, ligneBouton);
+        carteVoix.add(barreBoutonTest, ligneBouton);
+
+        // Panneau avancé replié par défaut (tolérance de pause de 2,5 s entre les phrases de l'Iqama)
+        double pauseInitialeSec = configManager.getVoicePauseMs() / 1000.0;
+        pauseHoldSpinner = new JSpinner(new SpinnerNumberModel(pauseInitialeSec, 0.0, 10.0, 0.5));
+        pauseHoldSpinner.setFont(Polices.texte(Font.BOLD, 13));
+        pauseHoldSpinner.setPreferredSize(new Dimension(70, 28));
+        pauseHoldSpinner.addChangeListener(e -> {
+            if (testVoiceDetector != null) {
+                testVoiceDetector.setPauseHoldMillis(getSelectedPauseHoldMillis());
+            }
+        });
+
+        JPanel panneauAvance = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 4));
+        panneauAvance.setBackground(new Color(248, 249, 251));
+        panneauAvance.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(228, 231, 236), 1, true),
+                BorderFactory.createEmptyBorder(4, 10, 4, 10)));
+        panneauAvance.add(new JLabel(I18n.get("voice.pause.label")));
+        panneauAvance.add(pauseHoldSpinner);
+        panneauAvance.add(new JLabel(I18n.get("voice.pause.hint")));
+        for (double valSec : new double[] { 1.5, 2.5, 4.0 }) {
+            JButton btnPreset = createMiniButton(valSec + "s");
+            btnPreset.addActionListener(e -> pauseHoldSpinner.setValue(valSec));
+            panneauAvance.add(btnPreset);
+        }
+        panneauAvance.setVisible(false); // caché par défaut
+
+        btnOptionsAvancees.addActionListener(e -> {
+            boolean afficher = !panneauAvance.isVisible();
+            panneauAvance.setVisible(afficher);
+            btnOptionsAvancees.setText(I18n.get(afficher ? "voice.advanced.hide" : "voice.advanced.show"));
+            carteVoix.revalidate();
+            carteVoix.repaint();
+        });
+
+        GridBagConstraints ligneAvancee = creerContraintes();
+        ligneAvancee.gridx = 0;
+        ligneAvancee.gridy = 7;
+        ligneAvancee.gridwidth = 2;
+        carteVoix.add(panneauAvance, ligneAvancee);
 
         page.add(carteVoix);
         return new JScrollPane(page);
@@ -879,11 +935,20 @@ public class AdminDialog extends JDialog {
         return (selection != null) ? selection.toString() : "";
     }
 
+    private int getSelectedPauseHoldMillis() {
+        if (pauseHoldSpinner == null) {
+            return 2500;
+        }
+        double secondes = ((Number) pauseHoldSpinner.getValue()).doubleValue();
+        return (int) Math.round(secondes * 1000.0);
+    }
+
     private void startMicTest() {
         if (testVoiceDetector == null) {
             testVoiceDetector = new IqamaVoiceDetector();
         }
         testVoiceDetector.setThreshold(thresholdSlider.getValue());
+        testVoiceDetector.setPauseHoldMillis(getSelectedPauseHoldMillis());
         testVoiceDetector.setPreferredMixerName(getSelectedMicDeviceName());
         testVoiceDetector.startListening(null); // null : mode test continu (ne se coupe pas à 100 %)
 
@@ -976,6 +1041,7 @@ public class AdminDialog extends JDialog {
                 configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
                 configManager.setVoiceThreshold(thresholdSlider.getValue());
                 configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
+                configManager.setVoicePauseMs(getSelectedPauseHoldMillis());
                 configManager.setVoiceDevice(getSelectedMicDeviceName());
                 setVisible(false);
                 prayerStateController.startAdhanSequence("dohr");
@@ -1071,6 +1137,7 @@ public class AdminDialog extends JDialog {
         configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
         configManager.setVoiceThreshold(thresholdSlider.getValue());
         configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
+        configManager.setVoicePauseMs(getSelectedPauseHoldMillis());
         configManager.setVoiceDevice(getSelectedMicDeviceName());
 
         // Enregistrement dans le fichier + rafraîchissement du tableau de bord

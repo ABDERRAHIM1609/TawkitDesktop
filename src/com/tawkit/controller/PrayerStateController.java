@@ -112,6 +112,7 @@ public class PrayerStateController {
      */
     private void activerEcouteMicrophone() {
         voiceDetector.setThreshold(configManager.getVoiceThreshold());
+        voiceDetector.setPauseHoldMillis(configManager.getVoicePauseMs());
         voiceDetector.setPreferredMixerName(configManager.getVoiceDevice());
         voiceDetector.startListening(() -> finishIqamaWaiting());
     }

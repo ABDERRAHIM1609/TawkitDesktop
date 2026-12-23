@@ -90,6 +90,10 @@ public class I18n {
         ajouter("mic.exceeded", " [✓ صوت بشري جهوري مكتشف!]", " [✓ VOIX HUMAINE DÉTECTÉE]");
         ajouter("mic.noise.ignored", " [✗ همس أو ضجيج عابر تم تجاهله]", " [✗ Chuchotement / bruit ignoré]");
         ajouter("mic.ambient.info", "تأكيد الإقامة : %d%%  |  ضوضاء القاعة : %d  |  العتبة الديناميكية : %d", "Confirmation : %d%%  |  Bruit ambiant : %d  |  Seuil dynamique : %d");
+        ajouter("voice.advanced.show", "⚙ خيارات متقدمة ▸", "⚙ Options avancées ▸");
+        ajouter("voice.advanced.hide", "⚙ خيارات متقدمة ▾", "⚙ Options avancées ▾");
+        ajouter("voice.pause.label", "مهلة التوقف للتنفس بين جمل الإقامة :", "Tolérance de pause entre phrases :");
+        ajouter("voice.pause.hint", "ثانية (بعدها تعود النسبة إلى 0%)", "sec (au-delà, retour progressif à 0%)");
 
         // Boutons généraux
         ajouter("btn.save", "حفظ وتطبيق التغييرات", "Enregistrer & Appliquer");

@@ -38,10 +38,8 @@ public class IqamaVoiceDetector {
     // Score à atteindre pour confirmer l'Iqama (+100 par tranche vocale de 100 ms => ~1,6 s de voyelles voisées)
     private static final int SCORE_REQUIS = 1600;
 
-    // Mémoire inter-phrases : tolère jusqu'à 2,5 s de pause/respiration entre "Allahu Akbar" et la suite
-    // sans faire baisser le pourcentage acquis. Au-delà de 2,5 s de silence, le score redescend vers 0 %.
-    private static final int TRANCHES_MAINTIEN_RESPIRATION = 25; // 25 x 100 ms = 2,5 secondes
-    private static final int TRANCHES_TOLERANCE_CONSONNE = 5;    // 5 x 100 ms = 0,5 s (consonnes k, sh, s, h)
+    // Tolérance pour les consonnes sourdes à l'intérieur d'un mot (5 x 100 ms = 0,5 s)
+    private static final int TRANCHES_TOLERANCE_CONSONNE = 5;
 
     // Fréquences de coupure du filtre vocal (en Hertz)
     private static final double FREQ_COUPE_BASSE = 200.0;   // élimine chocs sourds, portes, clim, vent grave
@@ -67,6 +65,7 @@ public class IqamaVoiceDetector {
     private volatile TargetDataLine line;
 
     private volatile int threshold = 2500;          // seuil minimal (2500 par défaut : exige une voix claire)
+    private volatile int pauseHoldTranches = 25;    // maintien pendant pause (25 x 100 ms = 2,5 s par défaut)
     private volatile String preferredMixerName = ""; // nom du micro choisi ("" = micro par défaut)
     private Runnable onIqamaDetected;
 
@@ -84,6 +83,18 @@ public class IqamaVoiceDetector {
 
     public int getThreshold() {
         return threshold;
+    }
+
+    /**
+     * Durée maximale de pause/silence (en millisecondes) tolérée entre deux phrases de l'Iqama
+     * sans faire redescendre le pourcentage (2500 ms = 2,5 s par défaut).
+     */
+    public void setPauseHoldMillis(int millis) {
+        this.pauseHoldTranches = Math.max(0, Math.min(150, Math.round(millis / 100.0f)));
+    }
+
+    public int getPauseHoldMillis() {
+        return pauseHoldTranches * 100;
     }
 
     public void setPreferredMixerName(String mixerName) {
@@ -446,7 +457,7 @@ public class IqamaVoiceDetector {
             tranchesDepuisDerniereVoix = 0;
         } else {
             tranchesDepuisDerniereVoix++;
-            boolean dansPauseIqama = (scoreCourant > 0 && tranchesDepuisDerniereVoix <= TRANCHES_MAINTIEN_RESPIRATION);
+            boolean dansPauseIqama = (scoreCourant > 0 && tranchesDepuisDerniereVoix <= pauseHoldTranches);
             boolean finDeMotOuConsonne = (scoreCourant > 0 && tranchesDepuisDerniereVoix <= TRANCHES_TOLERANCE_CONSONNE);
 
             if (!finDeMotOuConsonne && (niveauBrutFort || niveauVoixFort || (activiteAudible && rmsSouffle > rmsCordes * 1.15))) {

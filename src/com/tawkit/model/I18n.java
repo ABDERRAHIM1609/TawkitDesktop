@@ -74,15 +74,22 @@ public class I18n {
         ajouter("adhan.file.info", "ملف الصوت : adhan.wav (تسجيل حقيقي نقي 44.1 kHz - تكبيرتان)", "Fichier audio : adhan.wav (Enregistrement réel 44.1 kHz - Deux Takbîrs)");
         ajouter("adhan.play", "▶ تشغيل صوت الأذان الحقيقي", "▶ Écouter l'Adhan réel");
         ajouter("adhan.stop", "■ إيقاف الصوت", "■ Arrêter l'audio");
-        ajouter("voice.section", "الكشف التلقائي عن صوت الإقامة بالميكروفون", "Détection Vocale de l'Iqama au Microphone");
+        ajouter("voice.section", "الكشف الذكي عن صوت الإقامة بالميكروفون (معالجة الإشارة)", "Détection Vocale Intelligente de l'Iqama (Traitement du Signal)");
         ajouter("voice.enable", "تفعيل الكشف التلقائي عن صوت الإقامة عبر الميكروفون", "Activer la détection vocale de l'Iqama au micro");
-        ajouter("voice.threshold", "حساسية الميكروفون (عتبة RMS) :", "Sensibilité du micro (Seuil RMS) :");
-        ajouter("voice.live", "مستوى صوت الميكروفون المباشر :", "Volume du microphone en direct :");
-        ajouter("btn.mic.test", "بدء اختبار الميكروفون في المسجد", "Tester le microphone en direct");
+        ajouter("voice.device", "جهاز الميكروفون (مدخل الصوت) :", "Périphérique d'entrée (Microphone) :");
+        ajouter("voice.device.default", "الميكروفون الافتراضي للنظام", "Microphone par défaut du système");
+        ajouter("voice.guard", "مهلة الأمان بعد الأذان (ثواني) :", "Délai de garde après l'Adhan (sec) :");
+        ajouter("voice.guard.hint", "ثانية قبل تفعيل الميكروفون", "sec avant activation du micro");
+        ajouter("voice.threshold", "حساسية الميكروفون الدنيا (عتبة RMS) :", "Sensibilité minimale (Seuil RMS) :");
+        ajouter("voice.live", "الصوت البشري المصفّى (300-3400 Hz) :", "Voix filtrée en direct (300-3400 Hz) :");
+        ajouter("voice.confirm.label", "تأكيد الإقامة والضوضاء المحيطة :", "Confirmation Iqama & Bruit ambiant :");
+        ajouter("btn.mic.test", "بدء اختبار الميكروفون الذكي", "Tester le microphone intelligent");
         ajouter("btn.mic.stop", "إيقاف اختبار الميكروفون", "Arrêter le test du microphone");
         ajouter("mic.inactive", "الميكروفون غير نشط (اضغط بدء الاختبار)", "Micro inactif (cliquez sur Tester)");
-        ajouter("mic.active", "مستوى RMS : ", "Niveau RMS : ");
-        ajouter("mic.exceeded", " [تم تجاوز العتبة! الصوت مرتفع]", " [SEUIL DÉPASSÉ ! Voix détectée]");
+        ajouter("mic.active", "صوت مصفّى : ", "RMS vocal : ");
+        ajouter("mic.exceeded", " [✓ صوت بشري مكتشف!]", " [✓ VOIX HUMAINE DÉTECTÉE]");
+        ajouter("mic.noise.ignored", " [✗ ضجيج عابر تم تجاهله]", " [✗ Bruit parasite ignoré]");
+        ajouter("mic.ambient.info", "تأكيد الإقامة : %d%%  |  ضوضاء القاعة : %d  |  العتبة الديناميكية : %d", "Confirmation : %d%%  |  Bruit ambiant : %d  |  Seuil dynamique : %d");
 
         // Boutons généraux
         ajouter("btn.save", "حفظ وتطبيق التغييرات", "Enregistrer & Appliquer");

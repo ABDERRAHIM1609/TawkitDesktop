@@ -33,16 +33,27 @@ import javax.swing.border.EmptyBorder;
 /**
  * L'écran sombre affiché pendant l'attente de l'Iqama (après l'Adhan).
  * Il est volontairement sombre pour ne pas éblouir les fidèles.
- * Il montre un grand cadran circulaire avec le temps restant (MM:SS).
+ * Il montre :
+ *  - un grand cadran circulaire avec le temps restant (MM:SS),
+ *  - l'état du délai de garde post-Adhan puis de l'écoute vocale intelligente,
+ *  - une jauge discrète de confirmation vocale (0 % -> 100 %).
  *
  * On peut quitter cet écran avec le bouton ou la touche Espace / Entrée.
  */
 public class BlackScreenPanel extends JPanel {
 
-    private int totalSeconds = 600;      // durée totale de l'attente (10 minutes par défaut)
-    private int remainingSeconds = 600;  // temps restant
-    private boolean micActive = true;    // le microphone écoute-t-il ?
-    private float animPhase = 0f;        // avancement de la petite animation du micro (0 à 1)
+    // Codes d'état de l'analyse vocale transmis par PrayerStateController
+    public static final int VOICE_STATE_SILENCE = 0;
+    public static final int VOICE_STATE_NOISE_IGNORED = 1;
+    public static final int VOICE_STATE_DETECTED = 2;
+
+    private int totalSeconds = 600;        // durée totale de l'attente (10 minutes par défaut)
+    private int remainingSeconds = 600;    // temps restant
+    private boolean micActive = true;      // la détection vocale est-elle activée ?
+    private int guardSecondsLeft = 0;      // secondes restantes avant l'activation du micro
+    private int confirmationPercent = 0;   // progression de la confirmation vocale (0 à 100 %)
+    private int voiceState = VOICE_STATE_SILENCE;
+    private float animPhase = 0f;          // avancement de la petite animation du micro (0 à 1)
 
     private PrayerStateController stateController; // à qui on dit "l'Iqama a commencé"
 
@@ -51,6 +62,7 @@ public class BlackScreenPanel extends JPanel {
     private static final Color FOND_BAS = new Color(8, 1, 3);
     private static final Color OR = new Color(245, 215, 110);
     private static final Color AMBRE = new Color(255, 205, 90);
+    private static final Color ORANGE_DOUX = new Color(235, 165, 80);
     private static final Color GRIS = new Color(160, 160, 160);
     private static final Color VERT_MICRO = new Color(60, 190, 90);
 
@@ -183,7 +195,7 @@ public class BlackScreenPanel extends JPanel {
         PanneauDessin.ecrireCentre(g2, "TEMPS D'ATTENTE IQAMA", cx, cy + 55);
     }
 
-    // ================= Zone basse : état du micro et bouton =================
+    // ================= Zone basse : état du micro, jauge vocale et bouton =================
     private JPanel creerZoneBasse() {
         // Une seule "action" pour le bouton ET pour les touches Espace / Entrée
         AbstractAction declencher = new AbstractAction() {
@@ -196,8 +208,8 @@ public class BlackScreenPanel extends JPanel {
         getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "trigger_iqama");
         getActionMap().put("trigger_iqama", declencher);
 
-        // Ligne du micro : un texte + de petites barres animées
-        micStatusLabel = new JLabel("● Microphone en écoute pour l'Iqama  •  الميكروفون يستمع لنداء الإقامة", SwingConstants.CENTER);
+        // Ligne du micro : un texte dynamique + de petites barres animées
+        micStatusLabel = new JLabel("● Microphone en écoute intelligente  •  الميكروفون يستمع بذكاء لنداء الإقامة", SwingConstants.CENTER);
         micStatusLabel.setFont(Polices.texte(Font.BOLD, 16));
         micStatusLabel.setForeground(VERT_MICRO);
 
@@ -205,16 +217,17 @@ public class BlackScreenPanel extends JPanel {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
-                if (!micActive) {
+                if (!micActive || guardSecondsLeft > 0) {
                     return;
                 }
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(VERT_MICRO);
+                g2.setColor(voiceState == VOICE_STATE_DETECTED ? OR : VERT_MICRO);
+                int amplitude = (voiceState == VOICE_STATE_DETECTED) ? 12 : 8;
                 for (int i = 0; i < 5; i++) {
                     // La hauteur de chaque barre suit une vague (sinus) qui avance avec animPhase
                     double decalage = (animPhase + i * 0.25) * Math.PI * 2;
-                    int hauteurBarre = (int) (6 + 8 * (Math.sin(decalage) + 1) / 2);
+                    int hauteurBarre = (int) (5 + amplitude * (Math.sin(decalage) + 1) / 2);
                     g2.fillRoundRect(i * 7, 18 - hauteurBarre, 4, hauteurBarre, 2, 2);
                 }
                 g2.dispose();
@@ -227,6 +240,42 @@ public class BlackScreenPanel extends JPanel {
         ligneMicro.setOpaque(false);
         ligneMicro.add(micStatusLabel);
         ligneMicro.add(barresAnimees);
+
+        // Jauge discrète de confirmation vocale (0 % -> 100 %)
+        JPanel jaugeConfirmation = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (!micActive) {
+                    return;
+                }
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                int largeurBarre = Math.min(360, getWidth() - 40);
+                int hauteurBarre = 8;
+                int x = (getWidth() - largeurBarre) / 2;
+                int y = (getHeight() - hauteurBarre) / 2;
+
+                // Rail sombre discret
+                g2.setColor(new Color(255, 255, 255, 24));
+                g2.fillRoundRect(x, y, largeurBarre, hauteurBarre, hauteurBarre, hauteurBarre);
+
+                // Remplissage progressif quand une voix humaine est détectée
+                if (guardSecondsLeft <= 0 && confirmationPercent > 0) {
+                    int largeurRemplie = Math.max(hauteurBarre, (largeurBarre * confirmationPercent) / 100);
+                    g2.setPaint(new GradientPaint(x, y, VERT_MICRO, x + largeurBarre, y, OR));
+                    g2.fillRoundRect(x, y, largeurRemplie, hauteurBarre, hauteurBarre, hauteurBarre);
+                }
+
+                g2.setColor(new Color(212, 175, 55, 55));
+                g2.drawRoundRect(x, y, largeurBarre, hauteurBarre, hauteurBarre, hauteurBarre);
+                g2.dispose();
+            }
+        };
+        jaugeConfirmation.setPreferredSize(new Dimension(380, 14));
+        jaugeConfirmation.setMaximumSize(new Dimension(420, 14));
+        jaugeConfirmation.setOpaque(false);
 
         // Bouton pour passer tout de suite à la prière
         JButton bouton = new JButton("بدء الصلاة الآن (تخطي المؤقت)  •  Lancer l'Iqama maintenant (Espace)");
@@ -246,9 +295,11 @@ public class BlackScreenPanel extends JPanel {
         zone.setLayout(new BoxLayout(zone, BoxLayout.Y_AXIS));
         zone.setOpaque(false);
         zone.add(ligneMicro);
+        zone.add(Box.createVerticalStrut(6));
+        zone.add(jaugeConfirmation);
         zone.add(Box.createVerticalStrut(10));
         zone.add(bouton);
-        zone.add(Box.createVerticalStrut(10));
+        zone.add(Box.createVerticalStrut(8));
         return zone;
     }
 
@@ -266,27 +317,56 @@ public class BlackScreenPanel extends JPanel {
     }
 
     /**
-     * Met à jour le temps restant et l'état du micro (appelée chaque seconde).
+     * Met à jour le temps restant et l'état général du micro (appelée chaque seconde).
      */
     public void updateCountdown(int secondsLeft, boolean micActive) {
         this.remainingSeconds = secondsLeft;
         this.micActive = micActive;
-
-        if (micActive) {
-            micStatusLabel.setText("● Microphone en écoute pour l'Iqama  •  الميكروفون يستمع لنداء الإقامة");
-            micStatusLabel.setForeground(VERT_MICRO);
-        } else {
-            micStatusLabel.setText("○ Minuteur seul (Microphone désactivé)  •  الميكروفون غير مفعل");
-            micStatusLabel.setForeground(GRIS);
-        }
+        rafraichirTexteMicro();
         repaint();
     }
 
     /**
-     * Remet le temps restant à la durée totale (avant d'afficher l'écran).
+     * Met à jour en direct le délai de garde post-Adhan et l'analyse vocale (appelée toutes les 100 ms).
+     */
+    public void updateVoiceFeedback(int guardSecondsLeft, int confirmationPercent, int voiceState) {
+        this.guardSecondsLeft = Math.max(0, guardSecondsLeft);
+        this.confirmationPercent = Math.max(0, Math.min(100, confirmationPercent));
+        this.voiceState = voiceState;
+        rafraichirTexteMicro();
+        repaint();
+    }
+
+    private void rafraichirTexteMicro() {
+        if (!micActive) {
+            micStatusLabel.setText("○ Minuteur seul (Microphone désactivé)  •  الميكروفون غير مفعل");
+            micStatusLabel.setForeground(GRIS);
+        } else if (guardSecondsLeft > 0) {
+            micStatusLabel.setText(String.format(
+                    "⏳ Délai de garde post-Adhan : écoute dans %d s  •  مهلة الأمان بعد الأذان : %d ث",
+                    guardSecondsLeft, guardSecondsLeft));
+            micStatusLabel.setForeground(AMBRE);
+        } else if (voiceState == VOICE_STATE_DETECTED || confirmationPercent >= 15) {
+            micStatusLabel.setText(String.format(
+                    "● Voix humaine détectée — Confirmation Iqama : %d %%  •  صوت بشري مكتشف (%d%%)",
+                    confirmationPercent, confirmationPercent));
+            micStatusLabel.setForeground(OR);
+        } else if (voiceState == VOICE_STATE_NOISE_IGNORED) {
+            micStatusLabel.setText("◌ Bruit parasite ignoré (hors voix humaine)  •  تم تجاهل ضجيج عابر");
+            micStatusLabel.setForeground(ORANGE_DOUX);
+        } else {
+            micStatusLabel.setText("● Microphone en écoute intelligente (300-3400 Hz)  •  الميكروفون يستمع بذكاء لنداء الإقامة");
+            micStatusLabel.setForeground(VERT_MICRO);
+        }
+    }
+
+    /**
+     * Remet le temps restant et la jauge à leur état initial (avant d'afficher l'écran).
      */
     public void reset() {
         remainingSeconds = totalSeconds;
+        confirmationPercent = 0;
+        voiceState = VOICE_STATE_SILENCE;
         repaint();
     }
 

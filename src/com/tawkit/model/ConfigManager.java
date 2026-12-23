@@ -24,6 +24,8 @@ public class ConfigManager {
     private static final String KEY_CITY_CSV = "city.csv";
     private static final String KEY_VOICE_ENABLED = "voice.enabled";
     private static final String KEY_VOICE_THRESHOLD = "voice.threshold";
+    private static final String KEY_VOICE_GUARD_SECONDS = "voice.guard.seconds";
+    private static final String KEY_VOICE_DEVICE = "voice.device";
     private static final String KEY_HIJRI_ADJUSTMENT = "hijri.adjustment";
     private static final String KEY_ANNOUNCEMENT_TEXT = "announcement.text";
     private static final String KEY_QURAN_VERSE = "quran.verse";
@@ -46,6 +48,8 @@ public class ConfigManager {
         { PREFIXE_IQAMA + "icha", "10" },
         { KEY_VOICE_ENABLED, "true" },
         { KEY_VOICE_THRESHOLD, "1200" },
+        { KEY_VOICE_GUARD_SECONDS, "10" },
+        { KEY_VOICE_DEVICE, "" },
         { KEY_HIJRI_ADJUSTMENT, "0" },
         { KEY_ANNOUNCEMENT_TEXT, "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم" },
         { KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾" },
@@ -203,6 +207,22 @@ public class ConfigManager {
 
     public void setVoiceThreshold(int threshold) {
         proprietes.setProperty(KEY_VOICE_THRESHOLD, String.valueOf(threshold));
+    }
+
+    public int getVoiceGuardSeconds() {
+        return Math.max(0, lireEntier(KEY_VOICE_GUARD_SECONDS, 10));
+    }
+
+    public void setVoiceGuardSeconds(int seconds) {
+        proprietes.setProperty(KEY_VOICE_GUARD_SECONDS, String.valueOf(Math.max(0, seconds)));
+    }
+
+    public String getVoiceDevice() {
+        return proprietes.getProperty(KEY_VOICE_DEVICE, "").trim();
+    }
+
+    public void setVoiceDevice(String deviceName) {
+        proprietes.setProperty(KEY_VOICE_DEVICE, (deviceName != null) ? deviceName.trim() : "");
     }
 
     // ================= Calendrier et horloge =================

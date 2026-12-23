@@ -36,6 +36,10 @@ public class TestIntegration {
             assert cm.getMosqueName().contains("مسجد");
             assert cm.getIqamaMinutes("dohr") == 10;
             assert cm.isVoiceEnabled();
+            assert cm.getVoiceGuardSeconds() == 10;
+
+            cm.setVoiceGuardSeconds(25);
+            assert cm.getVoiceGuardSeconds() == 25;
 
             // Test des minuteurs d'Iqama : on change la valeur de l'Asr, les autres ne bougent pas
             cm.setIqamaMinutes("Asr", 15);
@@ -121,14 +125,55 @@ public class TestIntegration {
             failed++;
         }
 
-        // TEST 5 : IqamaVoiceDetector (Formule RMS)
+        // TEST 5 : IqamaVoiceDetector (Traitement du signal : Voix humaine vs Bruit parasite)
         try {
-            System.out.print("[TEST 5] IqamaVoiceDetector (Microphone & Calculs RMS)... ");
+            System.out.print("[TEST 5] IqamaVoiceDetector (Filtre vocal 300-3400 Hz & Anti-choc)... ");
             IqamaVoiceDetector detector = new IqamaVoiceDetector();
-            detector.setThreshold(3000);
-            assert detector.getThreshold() == 3000;
+            detector.setThreshold(1200);
+            assert detector.getThreshold() == 1200;
             assert !detector.isListening();
-            System.out.println("OK !");
+
+            float sampleRate = 16000f;
+            int nbEchantillons = 1600; // 100 ms à 16 kHz
+
+            // A) Simulation d'un choc bref sur la table (pic fort pendant seulement 15 ms = 240 échantillons)
+            byte[] chocBref = new byte[nbEchantillons * 2];
+            for (int i = 0; i < 240; i++) {
+                short val = (short) (9000 * Math.sin(2.0 * Math.PI * 500.0 * i / sampleRate));
+                chocBref[2 * i] = (byte) (val & 0xFF);
+                chocBref[2 * i + 1] = (byte) ((val >> 8) & 0xFF);
+            }
+            IqamaVoiceDetector.SignalState etatChoc = detector.traiterTrancheAudio(chocBref, chocBref.length, sampleRate);
+            assert etatChoc == IqamaVoiceDetector.SignalState.NOISE_IGNORED : "Un choc bref doit être ignoré : " + etatChoc;
+            assert detector.getConfirmationPercent() == 0 : "Le score ne doit pas monter sur un choc";
+
+            // B) Simulation d'un bourdonnement grave (50 Hz : clim / porte)
+            detector.reinitialiserEtatAnalyse();
+            byte[] bruitGrave = new byte[nbEchantillons * 2];
+            for (int i = 0; i < nbEchantillons; i++) {
+                short val = (short) (8000 * Math.sin(2.0 * Math.PI * 50.0 * i / sampleRate));
+                bruitGrave[2 * i] = (byte) (val & 0xFF);
+                bruitGrave[2 * i + 1] = (byte) ((val >> 8) & 0xFF);
+            }
+            IqamaVoiceDetector.SignalState etatGrave = detector.traiterTrancheAudio(bruitGrave, bruitGrave.length, sampleRate);
+            assert etatGrave != IqamaVoiceDetector.SignalState.VOICE_DETECTED : "Le bruit 50 Hz doit être filtré";
+            assert detector.getConfirmationPercent() == 0;
+
+            // C) Simulation d'une voix humaine soutenue (700 Hz pendant 2,0 secondes = 20 tranches de 100 ms)
+            detector.reinitialiserEtatAnalyse();
+            byte[] voixSoutenue = new byte[nbEchantillons * 2];
+            for (int i = 0; i < nbEchantillons; i++) {
+                short val = (short) (5000 * Math.sin(2.0 * Math.PI * 700.0 * i / sampleRate));
+                voixSoutenue[2 * i] = (byte) (val & 0xFF);
+                voixSoutenue[2 * i + 1] = (byte) ((val >> 8) & 0xFF);
+            }
+            for (int tranche = 0; tranche < 20; tranche++) {
+                IqamaVoiceDetector.SignalState etatVoix = detector.traiterTrancheAudio(voixSoutenue, voixSoutenue.length, sampleRate);
+                assert etatVoix == IqamaVoiceDetector.SignalState.VOICE_DETECTED : "La voix 700 Hz doit être détectée";
+            }
+            assert detector.getConfirmationPercent() == 100 : "Attendu 100% mais obtenu " + detector.getConfirmationPercent();
+
+            System.out.println("OK ! (Choc rejeté, 50 Hz filtré, Voix 700 Hz confirmée à 100%)");
             passed++;
         } catch (Throwable t) {
             System.out.println("ÉCHEC : " + t.getMessage());

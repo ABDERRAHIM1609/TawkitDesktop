@@ -140,8 +140,11 @@ public class AdminDialog extends JDialog {
     private Timer adhanProgressTimer;
 
     private JCheckBox voiceEnabledCheck;
+    private JComboBox<String> micDeviceCombo;
+    private JSpinner guardDelaySpinner;
     private JSlider thresholdSlider;
     private JProgressBar micLiveProgressBar;
+    private JProgressBar micConfirmProgressBar;
     private JButton micTestButton;
     private IqamaVoiceDetector testVoiceDetector;
     private Timer micLevelTimer;
@@ -701,7 +704,7 @@ public class AdminDialog extends JDialog {
         page.add(carteAdhan);
         page.add(Box.createVerticalStrut(14));
 
-        // 2. Détection de la voix de l'Iqama au microphone
+        // 2. Détection vocale intelligente de l'Iqama au microphone
         JPanel carteVoix = createCardPanel(I18n.get("voice.section"));
         carteVoix.setLayout(new GridBagLayout());
 
@@ -714,7 +717,41 @@ public class AdminDialog extends JDialog {
         ligneCase.gridwidth = 2; // la case à cocher occupe les deux colonnes
         carteVoix.add(voiceEnabledCheck, ligneCase);
 
-        // Curseur de sensibilité (le "seuil" de niveau sonore) avec sa valeur à droite
+        // Choix du périphérique microphone (micro par défaut + micros détectés sur le PC)
+        List<String> listeMicros = new ArrayList<>();
+        listeMicros.add(I18n.get("voice.device.default"));
+        listeMicros.addAll(IqamaVoiceDetector.getAvailableMicrophones());
+        micDeviceCombo = new JComboBox<>(listeMicros.toArray(new String[0]));
+        micDeviceCombo.setFont(Polices.texte(Font.PLAIN, 13));
+        String microSauvegarde = configManager.getVoiceDevice();
+        if (!microSauvegarde.isEmpty() && listeMicros.contains(microSauvegarde)) {
+            micDeviceCombo.setSelectedItem(microSauvegarde);
+        } else {
+            micDeviceCombo.setSelectedIndex(0);
+        }
+        micDeviceCombo.addActionListener(e -> {
+            if (testVoiceDetector != null && testVoiceDetector.isListening()) {
+                stopMicTest();
+                startMicTest();
+            }
+        });
+
+        // Délai de garde après l'Adhan (en secondes, 10 s par défaut) + boutons rapides
+        guardDelaySpinner = new JSpinner(new SpinnerNumberModel(configManager.getVoiceGuardSeconds(), 0, 600, 1));
+        guardDelaySpinner.setFont(Polices.texte(Font.BOLD, 14));
+        guardDelaySpinner.setPreferredSize(new Dimension(75, 30));
+
+        JPanel ligneDelaiGarde = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        ligneDelaiGarde.setOpaque(false);
+        ligneDelaiGarde.add(guardDelaySpinner);
+        ligneDelaiGarde.add(new JLabel(I18n.get("voice.guard.hint")));
+        for (int sec : new int[] { 0, 10, 30, 60 }) {
+            JButton btnSec = createMiniButton(sec + "s");
+            btnSec.addActionListener(e -> guardDelaySpinner.setValue(sec));
+            ligneDelaiGarde.add(btnSec);
+        }
+
+        // Curseur de sensibilité minimale (le "seuil" RMS) avec sa valeur à droite
         int seuil = configManager.getVoiceThreshold();
         thresholdSlider = new JSlider(500, 10000, seuil);
         thresholdSlider.setMajorTickSpacing(2000);
@@ -725,22 +762,38 @@ public class AdminDialog extends JDialog {
 
         JLabel valeurSeuil = new JLabel(String.valueOf(seuil));
         valeurSeuil.setFont(Polices.texte(Font.BOLD, 14));
-        thresholdSlider.addChangeListener(e -> valeurSeuil.setText(String.valueOf(thresholdSlider.getValue())));
+        thresholdSlider.addChangeListener(e -> {
+            int val = thresholdSlider.getValue();
+            valeurSeuil.setText(String.valueOf(val));
+            if (testVoiceDetector != null) {
+                testVoiceDetector.setThreshold(val);
+            }
+        });
 
         JPanel ligneCurseur = new JPanel(new BorderLayout(10, 0));
         ligneCurseur.setOpaque(false);
         ligneCurseur.add(thresholdSlider, BorderLayout.CENTER);
         ligneCurseur.add(valeurSeuil, BorderLayout.LINE_END);
 
-        // Vumètre : une barre qui montre le volume du micro en direct
+        // Vumètre 1 : niveau vocal filtré (300 - 3400 Hz) et reconnaissance Voix vs Bruit
         micLiveProgressBar = new JProgressBar(0, 10000);
         micLiveProgressBar.setStringPainted(true);
         micLiveProgressBar.setString(I18n.get("mic.inactive"));
         micLiveProgressBar.setPreferredSize(new Dimension(300, 26));
         micLiveProgressBar.setForeground(new Color(40, 167, 69));
 
-        ajouterLigne(carteVoix, 1, I18n.get("voice.threshold"), ligneCurseur, 0.35);
-        ajouterLigne(carteVoix, 2, I18n.get("voice.live"), micLiveProgressBar, 0.35);
+        // Vumètre 2 : progression de la confirmation Iqama (0-100 %) + bruit ambiant et seuil dynamique
+        micConfirmProgressBar = new JProgressBar(0, 100);
+        micConfirmProgressBar.setStringPainted(true);
+        micConfirmProgressBar.setString(String.format(I18n.get("mic.ambient.info"), 0, 0, seuil));
+        micConfirmProgressBar.setPreferredSize(new Dimension(300, 24));
+        micConfirmProgressBar.setForeground(COLOR_GOLD);
+
+        ajouterLigne(carteVoix, 1, I18n.get("voice.device"), micDeviceCombo, 0.35);
+        ajouterLigne(carteVoix, 2, I18n.get("voice.guard"), ligneDelaiGarde, 0.35);
+        ajouterLigne(carteVoix, 3, I18n.get("voice.threshold"), ligneCurseur, 0.35);
+        ajouterLigne(carteVoix, 4, I18n.get("voice.live"), micLiveProgressBar, 0.35);
+        ajouterLigne(carteVoix, 5, I18n.get("voice.confirm.label"), micConfirmProgressBar, 0.35);
 
         micTestButton = new JButton(I18n.get("btn.mic.test"));
         micTestButton.setFont(Polices.texte(Font.BOLD, 13));
@@ -748,7 +801,7 @@ public class AdminDialog extends JDialog {
         micTestButton.addActionListener(e -> toggleMicTest());
         GridBagConstraints ligneBouton = creerContraintes();
         ligneBouton.gridx = 1;
-        ligneBouton.gridy = 3;
+        ligneBouton.gridy = 6;
         carteVoix.add(micTestButton, ligneBouton);
 
         page.add(carteVoix);
@@ -818,29 +871,55 @@ public class AdminDialog extends JDialog {
         }
     }
 
+    private String getSelectedMicDeviceName() {
+        if (micDeviceCombo == null || micDeviceCombo.getSelectedIndex() <= 0) {
+            return "";
+        }
+        Object selection = micDeviceCombo.getSelectedItem();
+        return (selection != null) ? selection.toString() : "";
+    }
+
     private void startMicTest() {
         if (testVoiceDetector == null) {
             testVoiceDetector = new IqamaVoiceDetector();
         }
         testVoiceDetector.setThreshold(thresholdSlider.getValue());
-        testVoiceDetector.startListening(null); // null : on veut juste mesurer le volume
+        testVoiceDetector.setPreferredMixerName(getSelectedMicDeviceName());
+        testVoiceDetector.startListening(null); // null : mode test continu (ne se coupe pas à 100 %)
 
         micTestButton.setText(I18n.get("btn.mic.stop"));
 
-        // Toutes les 100 ms, on lit le dernier niveau sonore et on met la barre à jour
+        // Toutes les 100 ms, on lit l'analyse vocale et on met les deux barres à jour
         if (micLevelTimer != null) {
             micLevelTimer.stop();
         }
         micLevelTimer = new Timer(100, e -> {
             if (!testVoiceDetector.isListening()) {
-                stopMicTest(); // le micro s'est arrêté tout seul (indisponible, ou voix détectée)
+                stopMicTest(); // le micro est indisponible
                 return;
             }
-            int niveau = testVoiceDetector.getLastRms();
-            boolean depasse = niveau >= testVoiceDetector.getThreshold();
-            micLiveProgressBar.setValue(niveau);
-            micLiveProgressBar.setString(I18n.get("mic.active") + niveau + (depasse ? I18n.get("mic.exceeded") : ""));
-            micLiveProgressBar.setForeground(depasse ? new Color(220, 53, 69) : new Color(40, 167, 69));
+            int niveauVocal = testVoiceDetector.getLastRms();
+            int confirmation = testVoiceDetector.getConfirmationPercent();
+            int bruitAmbiant = testVoiceDetector.getAmbientRms();
+            int seuilDynamique = testVoiceDetector.getEffectiveThreshold();
+            IqamaVoiceDetector.SignalState etat = testVoiceDetector.getDisplaySignalState();
+
+            micLiveProgressBar.setValue(niveauVocal);
+            if (etat == IqamaVoiceDetector.SignalState.VOICE_DETECTED) {
+                micLiveProgressBar.setString(I18n.get("mic.active") + niveauVocal + I18n.get("mic.exceeded"));
+                micLiveProgressBar.setForeground(new Color(25, 135, 84));
+            } else if (etat == IqamaVoiceDetector.SignalState.NOISE_IGNORED) {
+                micLiveProgressBar.setString(I18n.get("mic.active") + niveauVocal + I18n.get("mic.noise.ignored"));
+                micLiveProgressBar.setForeground(new Color(230, 126, 34));
+            } else {
+                micLiveProgressBar.setString(I18n.get("mic.active") + niveauVocal);
+                micLiveProgressBar.setForeground(new Color(40, 167, 69));
+            }
+
+            micConfirmProgressBar.setValue(confirmation);
+            micConfirmProgressBar.setString(String.format(
+                    I18n.get("mic.ambient.info"), confirmation, bruitAmbiant, seuilDynamique));
+            micConfirmProgressBar.setForeground(confirmation >= 100 ? COLOR_GREEN : COLOR_GOLD);
         });
         micLevelTimer.start();
     }
@@ -856,6 +935,11 @@ public class AdminDialog extends JDialog {
         micTestButton.setText(I18n.get("btn.mic.test"));
         micLiveProgressBar.setValue(0);
         micLiveProgressBar.setString(I18n.get("mic.inactive"));
+        if (micConfirmProgressBar != null) {
+            micConfirmProgressBar.setValue(0);
+            micConfirmProgressBar.setString(String.format(
+                    I18n.get("mic.ambient.info"), 0, 0, thresholdSlider.getValue()));
+        }
     }
 
     /**
@@ -888,6 +972,11 @@ public class AdminDialog extends JDialog {
         simButton.addActionListener(e -> {
             if (prayerStateController != null) {
                 stopAllAudio();
+                // Appliquer immédiatement en mémoire les réglages micro actuels pour la simulation
+                configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
+                configManager.setVoiceThreshold(thresholdSlider.getValue());
+                configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
+                configManager.setVoiceDevice(getSelectedMicDeviceName());
                 setVisible(false);
                 prayerStateController.startAdhanSequence("dohr");
             }
@@ -981,6 +1070,8 @@ public class AdminDialog extends JDialog {
         // Onglet 4 : microphone
         configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
         configManager.setVoiceThreshold(thresholdSlider.getValue());
+        configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
+        configManager.setVoiceDevice(getSelectedMicDeviceName());
 
         // Enregistrement dans le fichier + rafraîchissement du tableau de bord
         configManager.save();

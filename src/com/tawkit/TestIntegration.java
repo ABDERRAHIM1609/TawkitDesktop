@@ -35,6 +35,9 @@ public class TestIntegration {
             ConfigManager cm = new ConfigManager(testConfig);
             assert cm.getMosqueName().contains("مسجد");
             assert cm.getIqamaMinutes("dohr") == 10;
+            assert cm.getPrayerDurationMinutes() == 5;
+            cm.setPrayerDurationMinutes(7);
+            assert cm.getPrayerDurationMinutes() == 7;
             assert cm.isVoiceEnabled();
             assert cm.getVoiceGuardSeconds() == 10;
 

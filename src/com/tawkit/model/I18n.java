@@ -28,7 +28,7 @@ public class I18n {
         ajouter("admin.subtitle", "التحكم في الشاشات، الأذان، الإقامة والميكروفون", "Contrôle des écrans TV, de l'Adhan, de l'Iqama et du microphone");
         ajouter("tab.mosque", "المسجد والإعلانات", "Mosquée & Annonces");
         ajouter("tab.schedule", "المواقيت والتقويم", "Horaires & Calendrier");
-        ajouter("tab.iqama", "أوقات انتظار الإقامة", "Minuteurs d'Iqama");
+        ajouter("tab.iqama", "الإقامة ومدة الصلاة", "Iqama & Durée Prière");
         ajouter("tab.audio", "الميكروفون والصوت", "Microphone & Audio");
 
         // Langue
@@ -68,9 +68,12 @@ public class I18n {
         ajouter("clock.24h", "نظام 24 ساعة (مثال: 14:35)", "Format 24 heures (ex: 14:35)");
         ajouter("clock.12h", "نظام 12 ساعة (مثال: 2:35)", "Format 12 heures (ex: 2:35)");
 
-        // Onglet 3 : Iqama
-        ajouter("iqama.apply.all", "تطبيق على جميع الصلوات :", "Appliquer à toutes les prières :");
+        // Onglet 3 : Iqama & Durée de la Prière (écran noir)
+        ajouter("iqama.apply.all", "تطبيق وقت انتظار الإقامة على جميع الصلوات (بعد الأذان) :", "Appliquer l'attente d'Iqama à toutes les prières (après l'Adhan) :");
         ajouter("iqama.min", "دقيقة", "min");
+        ajouter("prayer.duration.section", "مدة الصلاة بعد الإقامة — شاشة سوداء بالكامل", "Durée de la Prière après l'Iqama — Interface Noire");
+        ajouter("prayer.duration.label", "عداد الشاشة السوداء أثناء أداء الصلاة (بعد الإقامة) :", "Compteur d'écran noir pendant la prière (après l'Iqama) :");
+        ajouter("prayer.duration.hint", "بعد رصد الإقامة بالميكروفون (أو انتهاء 10 دقائق)، تبقى الشاشة سوداء طوال هذه المدة ثم تعود للمواقيت.", "Après l'Iqama, l'écran reste 100 % noir avec ce compteur pendant la prière avant de revenir aux horaires.");
 
         // Onglet 4 : Audio & Micro
         ajouter("adhan.section", "مشغل الأذان الحقيقي (تكبيرتان)", "Lecteur d'Adhan Réel (Deux Takbîrs)");

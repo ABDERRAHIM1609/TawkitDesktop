@@ -134,8 +134,9 @@ public class AdminDialog extends JDialog {
     private JLabel duhaPreviewLabel;
     private JRadioButton clock24Radio;
 
-    // Onglet 3 : Minuteurs d'Iqama (un champ par prière, dans l'ordre de DailyPrayerTimes.MANDATORY_NAMES)
+    // Onglet 3 : Minuteurs d'Iqama & Durée de la Prière (écran noir)
     private JSpinner[] iqamaSpinners;
+    private JSpinner prayerDurationSpinner;
 
     // Onglet 4 : Microphone & Audio
     private AdhanAudioPlayer previewAudioPlayer;
@@ -758,6 +759,34 @@ public class AdminDialog extends JDialog {
             grille.add(createPrayerIqamaCard(DailyPrayerTimes.getArabicName(prieres[i]), prieres[i], iqamaSpinners[i]));
         }
         page.add(grille);
+        page.add(Box.createVerticalStrut(16));
+
+        // 2ème compteur (après l'Iqama) : durée de l'écran 100 % noir pendant la prière (5 min par défaut)
+        JPanel carteDureePriere = createCardPanel(I18n.get("prayer.duration.section"));
+        carteDureePriere.setLayout(new BorderLayout(8, 8));
+
+        prayerDurationSpinner = new JSpinner(new SpinnerNumberModel(configManager.getPrayerDurationMinutes(), 1, 60, 1));
+        prayerDurationSpinner.setFont(Polices.texte(Font.BOLD, 18));
+        prayerDurationSpinner.setPreferredSize(new Dimension(80, 34));
+
+        JPanel ligneReglagePriere = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 4));
+        ligneReglagePriere.setOpaque(false);
+        ligneReglagePriere.add(new JLabel(I18n.get("prayer.duration.label")));
+        ligneReglagePriere.add(prayerDurationSpinner);
+        ligneReglagePriere.add(new JLabel(I18n.get("iqama.min")));
+        for (int minPreset : new int[] { 3, 5, 7, 10 }) {
+            JButton btnMin = createMiniButton(minPreset + " " + I18n.get("iqama.min"));
+            btnMin.addActionListener(e -> prayerDurationSpinner.setValue(minPreset));
+            ligneReglagePriere.add(btnMin);
+        }
+
+        JLabel notePriere = new JLabel("● " + I18n.get("prayer.duration.hint"));
+        notePriere.setFont(Polices.texte(Font.PLAIN, 12));
+        notePriere.setForeground(Color.DARK_GRAY);
+
+        carteDureePriere.add(ligneReglagePriere, BorderLayout.CENTER);
+        carteDureePriere.add(notePriere, BorderLayout.SOUTH);
+        page.add(carteDureePriere);
 
         return new JScrollPane(page);
     }
@@ -1182,7 +1211,13 @@ public class AdminDialog extends JDialog {
         simButton.addActionListener(e -> {
             if (prayerStateController != null) {
                 stopAllAudio();
-                // Appliquer immédiatement en mémoire les réglages micro actuels pour la simulation
+                // Appliquer immédiatement en mémoire les réglages d'Iqama, de durée de prière et de micro pour la simulation
+                for (int i = 0; i < iqamaSpinners.length; i++) {
+                    configManager.setIqamaMinutes(DailyPrayerTimes.MANDATORY_NAMES[i], (Integer) iqamaSpinners[i].getValue());
+                }
+                if (prayerDurationSpinner != null) {
+                    configManager.setPrayerDurationMinutes((Integer) prayerDurationSpinner.getValue());
+                }
                 configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
                 configManager.setVoiceThreshold(thresholdSlider.getValue());
                 configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
@@ -1281,9 +1316,12 @@ public class AdminDialog extends JDialog {
         configManager.setDuhaOffset((Integer) duhaOffsetSpinner.getValue());
         configManager.setClock24h(clock24Radio.isSelected());
 
-        // Onglet 3 : minuteurs d'Iqama
+        // Onglet 3 : minuteurs d'Iqama et durée de l'écran noir de prière
         for (int i = 0; i < iqamaSpinners.length; i++) {
             configManager.setIqamaMinutes(DailyPrayerTimes.MANDATORY_NAMES[i], (Integer) iqamaSpinners[i].getValue());
+        }
+        if (prayerDurationSpinner != null) {
+            configManager.setPrayerDurationMinutes((Integer) prayerDurationSpinner.getValue());
         }
 
         // Onglet 4 : microphone

@@ -33,6 +33,7 @@ public class ConfigManager {
     private static final String KEY_WEATHER_TEMP = "weather.temp";
     private static final String KEY_WEATHER_MINMAX = "weather.minmax";
     private static final String KEY_DUHA_OFFSET = "duha.offset";
+    private static final String KEY_PRAYER_DURATION_MINUTES = "prayer.duration.minutes";
     private static final String KEY_CLOCK_24H = "clock.format24";
     // Pour l'Iqama il y a une clé par prière : "iqama.fajr", "iqama.dohr", "iqama.asr"...
     private static final String PREFIXE_IQAMA = "iqama.";
@@ -49,6 +50,7 @@ public class ConfigManager {
         { PREFIXE_IQAMA + "asr", "10" },
         { PREFIXE_IQAMA + "maghrib", "10" },
         { PREFIXE_IQAMA + "icha", "10" },
+        { KEY_PRAYER_DURATION_MINUTES, "5" },
         { PREFIXE_OFFSET_PRIERE + "fajr", "0" },
         { PREFIXE_OFFSET_PRIERE + "chourouq", "0" },
         { PREFIXE_OFFSET_PRIERE + "dohr", "0" },
@@ -199,6 +201,18 @@ public class ConfigManager {
 
     public void setIqamaMinutes(String prayerName, int minutes) {
         proprietes.setProperty(PREFIXE_IQAMA + prayerName.toLowerCase(), String.valueOf(minutes));
+    }
+
+    /**
+     * Durée de la prière après l'Iqama pendant laquelle l'écran reste 100 % noir (5 minutes par défaut).
+     */
+    public int getPrayerDurationMinutes() {
+        return Math.max(1, Math.min(60, lireEntier(KEY_PRAYER_DURATION_MINUTES, 5)));
+    }
+
+    public void setPrayerDurationMinutes(int minutes) {
+        int borne = Math.max(1, Math.min(60, minutes));
+        proprietes.setProperty(KEY_PRAYER_DURATION_MINUTES, String.valueOf(borne));
     }
 
     // ================= Ajustement manuel des horaires de prière (en minutes) =================

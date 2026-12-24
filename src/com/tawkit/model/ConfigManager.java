@@ -30,6 +30,7 @@ public class ConfigManager {
     private static final String KEY_HIJRI_ADJUSTMENT = "hijri.adjustment";
     private static final String KEY_ANNOUNCEMENT_TEXT = "announcement.text";
     private static final String KEY_QURAN_VERSE = "quran.verse";
+    private static final String KEY_ROTATION_SECONDS = "rotation.seconds";
     private static final String KEY_WEATHER_TEMP = "weather.temp";
     private static final String KEY_WEATHER_MINMAX = "weather.minmax";
     private static final String KEY_DUHA_OFFSET = "duha.offset";
@@ -63,8 +64,9 @@ public class ConfigManager {
         { KEY_VOICE_PAUSE_MS, "2500" },
         { KEY_VOICE_DEVICE, "" },
         { KEY_HIJRI_ADJUSTMENT, "0" },
-        { KEY_ANNOUNCEMENT_TEXT, "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم" },
-        { KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾" },
+        { KEY_ROTATION_SECONDS, "10" },
+        { KEY_ANNOUNCEMENT_TEXT, "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ | اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ | قال ﷺ : الدُّعَاءُ لَا يُرَدُّ بَيْنَ الأَذَانِ وَالإِقَامَةِ | قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم" },
+        { KEY_QURAN_VERSE, "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾ | ﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾ | ﴿ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾ | ﴿ وَأَقِمِ ٱلصَّلَوٰةَ إِنَّ ٱلصَّلَوٰةَ تَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ ﴾ | ﴿ حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ ﴾ | ﴿ إِنَّمَا يَعْمُرُ مَسَاجِدَ اللَّهِ مَنْ آمَنَ بِاللَّهِ وَالْيَوْمِ الْآخِرِ وَأَقَامَ الصَّلَاةَ ﴾ | ﴿ رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي رَبَّنَا وَتَقَبَّلْ دُعَاءِ ﴾ | ﴿ وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ ﴾ | ﴿ فِي بُيُوتٍ أَذِنَ اللَّهُ أَن تُرْفَعَ وَيُذْكَرَ فِيهَا اسْمُهُ ﴾ | ﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾" },
         { KEY_WEATHER_TEMP, "21°" },
         { KEY_WEATHER_MINMAX, "24° 17°" },
         { KEY_DUHA_OFFSET, "15" },
@@ -168,6 +170,18 @@ public class ConfigManager {
 
     public void setQuranVerse(String verse) {
         proprietes.setProperty(KEY_QURAN_VERSE, verse);
+    }
+
+    /**
+     * Durée d'affichage (en secondes) avant de passer au verset coranique ou à l'invocation suivante (10 s par défaut).
+     */
+    public int getRotationSeconds() {
+        return Math.max(3, Math.min(300, lireEntier(KEY_ROTATION_SECONDS, 10)));
+    }
+
+    public void setRotationSeconds(int seconds) {
+        int borne = Math.max(3, Math.min(300, seconds));
+        proprietes.setProperty(KEY_ROTATION_SECONDS, String.valueOf(borne));
     }
 
     public String getWeatherTemp() {

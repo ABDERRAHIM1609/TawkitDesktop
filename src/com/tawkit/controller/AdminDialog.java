@@ -105,8 +105,10 @@ public class AdminDialog extends JDialog {
         { DailyPrayerTimes.ICHA, "Icha" },
     };
 
-    // Annonces rapides (boutons de l'onglet 1) : { clé du texte du bouton, texte ajouté }
+    // Annonces & invocations rapides (boutons de l'onglet 1) : { clé du texte du bouton, texte ajouté }
     private static final String[][] ANNONCES_RAPIDES = {
+        { "announcements.dua.mosque", "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ" },
+        { "announcements.dua.dhikr", "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ" },
         { "announcements.hizb", "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية)" },
         { "announcements.jumuaa", "خطبة وصلاة الجمعة تبدأ على الساعة 13:00 برحاب المسجد" },
         { "announcements.lesson", "درس في الفقه والحديث الشريف وفق المذهب المالكي بعد صلاة المغرب" },
@@ -117,9 +119,10 @@ public class AdminDialog extends JDialog {
     private JComboBox<String> langComboBox;
     private JTabbedPane tabbedPane;
 
-    // Onglet 1 : Mosquée & Annonces
+    // Onglet 1 : Mosquée, Versets & Invocations/Annonces
     private JTextField mosqueNameField;
-    private JTextField quranVerseField;
+    private JTextArea quranVerseArea;
+    private JSpinner rotationSecondsSpinner;
     private JTextField weatherTempField;
     private JTextField weatherMinMaxField;
     private JTextArea announcementArea;
@@ -297,36 +300,76 @@ public class AdminDialog extends JDialog {
         page.add(carteMosquee);
         page.add(Box.createVerticalStrut(14));
 
-        // 2. Verset coranique : liste de versets prêts, champ de texte, aperçu
+        // 2. Versets coraniques en rotation automatique + réglage de la durée (10 s par défaut)
         JPanel carteVerset = createCardPanel(I18n.get("quran.section"));
         carteVerset.setLayout(new GridBagLayout());
 
         String[] versetsPrets = {
+            "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾",
             "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾",
             "﴿ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾",
             "﴿ وَأَقِمِ ٱلصَّلَوٰةَ إِنَّ ٱلصَّلَوٰةَ تَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ ﴾",
-            "﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾",
-            "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾"
+            "﴿ حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ ﴾",
+            "﴿ إِنَّمَا يَعْمُرُ مَسَاجِدَ اللَّهِ مَنْ آمَنَ بِاللَّهِ وَالْيَوْمِ الْآخِرِ وَأَقَامَ الصَّلَاةَ ﴾",
+            "﴿ رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي رَبَّنَا وَتَقَبَّلْ دُعَاءِ ﴾",
+            "﴿ وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ ﴾",
+            "﴿ فِي بُيُوتٍ أَذِنَ اللَّهُ أَن تُرْفَعَ وَيُذْكَرَ فِيهَا اسْمُهُ ﴾",
+            "﴿ قَدْ أَفْلَحَ الْمُؤْمِنُونَ ۝ الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ ﴾",
+            "﴿ وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا ﴾",
+            "﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾"
         };
         JComboBox<String> versetsCombo = new JComboBox<>(versetsPrets);
-        versetsCombo.setFont(Polices.arabe(Font.BOLD, 17));
-        versetsCombo.setSelectedItem(configManager.getQuranVerse());
+        versetsCombo.setFont(Polices.arabe(Font.BOLD, 16));
 
-        quranVerseField = new JTextField(configManager.getQuranVerse(), 25);
-        quranVerseField.setFont(Polices.arabe(Font.BOLD, 19));
-        versetsCombo.addActionListener(e -> {
+        JButton btnAjouterVerset = createMiniButton(I18n.get("quran.add"));
+        btnAjouterVerset.setFont(Polices.texte(Font.BOLD, 12));
+        btnAjouterVerset.addActionListener(e -> {
             String choisi = (String) versetsCombo.getSelectedItem();
             if (choisi != null) {
-                quranVerseField.setText(choisi);
+                appendQuranVerse(choisi);
             }
         });
 
-        JLabel apercuVerset = creerApercu(configManager.getQuranVerse(), 22, COLOR_AMBER, new Color(40, 5, 10), new Color(212, 175, 55, 120));
-        quranVerseField.addCaretListener(e -> apercuVerset.setText(quranVerseField.getText().trim()));
+        JPanel ligneChoixVerset = new JPanel(new BorderLayout(8, 0));
+        ligneChoixVerset.setOpaque(false);
+        ligneChoixVerset.add(versetsCombo, BorderLayout.CENTER);
+        ligneChoixVerset.add(btnAjouterVerset, BorderLayout.LINE_END);
 
-        ajouterLigne(carteVerset, 0, I18n.get("quran.presets"), versetsCombo, 0.25);
-        ajouterLigne(carteVerset, 1, I18n.get("quran.verse"), quranVerseField, 0.25);
+        quranVerseArea = new JTextArea(configManager.getQuranVerse(), 3, 25);
+        quranVerseArea.setFont(Polices.arabe(Font.PLAIN, 17));
+        quranVerseArea.setLineWrap(true);
+        quranVerseArea.setWrapStyleWord(true);
+        quranVerseArea.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
+
+        JLabel apercuVerset = creerApercu(extrairePremierElement(configManager.getQuranVerse()),
+                21, COLOR_AMBER, new Color(40, 5, 10), new Color(212, 175, 55, 120));
+        quranVerseArea.addCaretListener(e -> apercuVerset.setText(extrairePremierElement(quranVerseArea.getText())));
+        versetsCombo.addActionListener(e -> {
+            String choisi = (String) versetsCombo.getSelectedItem();
+            if (choisi != null) {
+                apercuVerset.setText(choisi);
+            }
+        });
+
+        // Réglage de la durée de rotation automatique (versets + invocations, 10 s par défaut)
+        rotationSecondsSpinner = new JSpinner(new SpinnerNumberModel(configManager.getRotationSeconds(), 3, 300, 1));
+        rotationSecondsSpinner.setFont(Polices.texte(Font.BOLD, 14));
+        rotationSecondsSpinner.setPreferredSize(new Dimension(72, 28));
+
+        JPanel ligneRotation = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        ligneRotation.setOpaque(false);
+        ligneRotation.add(rotationSecondsSpinner);
+        ligneRotation.add(new JLabel(I18n.get("rotation.sec")));
+        for (int secPreset : new int[] { 5, 10, 15, 30 }) {
+            JButton btnSec = createMiniButton(secPreset + "s");
+            btnSec.addActionListener(e -> rotationSecondsSpinner.setValue(secPreset));
+            ligneRotation.add(btnSec);
+        }
+
+        ajouterLigne(carteVerset, 0, I18n.get("quran.presets"), ligneChoixVerset, 0.25);
+        ajouterLigne(carteVerset, 1, I18n.get("quran.verse"), new JScrollPane(quranVerseArea), 0.25);
         ajouterLigne(carteVerset, 2, I18n.get("quran.preview"), apercuVerset, 0.25);
+        ajouterLigne(carteVerset, 3, I18n.get("rotation.label"), ligneRotation, 0.25);
         page.add(carteVerset);
         page.add(Box.createVerticalStrut(14));
 
@@ -374,6 +417,31 @@ public class AdminDialog extends JDialog {
         page.add(carteAnnonces);
 
         return new JScrollPane(page);
+    }
+
+    /**
+     * Ajoute un verset coranique à la liste (séparateur "|").
+     */
+    private void appendQuranVerse(String verse) {
+        String actuel = quranVerseArea.getText().trim();
+        if (actuel.isEmpty()) {
+            quranVerseArea.setText(verse);
+        } else if (!actuel.contains(verse)) {
+            quranVerseArea.setText(actuel + "  |  " + verse);
+        }
+    }
+
+    private static String extrairePremierElement(String texteComplet) {
+        if (texteComplet == null) {
+            return "";
+        }
+        for (String morceau : texteComplet.split("\\|")) {
+            String propre = morceau.trim();
+            if (!propre.isEmpty()) {
+                return propre;
+            }
+        }
+        return "";
     }
 
     /**
@@ -1292,9 +1360,12 @@ public class AdminDialog extends JDialog {
         // Langue
         configManager.setAppLanguage(langComboBox.getSelectedIndex() == 0 ? I18n.LANG_AR : I18n.LANG_FR);
 
-        // Onglet 1 : mosquée et textes
+        // Onglet 1 : mosquée, versets coraniques, durée de rotation et annonces/invocations
         configManager.setMosqueName(mosqueNameField.getText().trim());
-        configManager.setQuranVerse(quranVerseField.getText().trim());
+        configManager.setQuranVerse(quranVerseArea.getText().trim());
+        if (rotationSecondsSpinner != null) {
+            configManager.setRotationSeconds((Integer) rotationSecondsSpinner.getValue());
+        }
         configManager.setWeatherTemp(weatherTempField.getText().trim());
         configManager.setWeatherMinMax(weatherMinMaxField.getText().trim());
         configManager.setAnnouncementText(announcementArea.getText().trim());

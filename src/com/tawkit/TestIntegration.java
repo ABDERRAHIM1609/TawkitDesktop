@@ -38,6 +38,10 @@ public class TestIntegration {
             assert cm.getPrayerDurationMinutes() == 5;
             cm.setPrayerDurationMinutes(7);
             assert cm.getPrayerDurationMinutes() == 7;
+            assert cm.getRotationSeconds() == 10;
+            cm.setRotationSeconds(15);
+            assert cm.getRotationSeconds() == 15;
+            assert cm.getQuranVerse().contains("|");
             assert cm.isVoiceEnabled();
             assert cm.getVoiceGuardSeconds() == 10;
 

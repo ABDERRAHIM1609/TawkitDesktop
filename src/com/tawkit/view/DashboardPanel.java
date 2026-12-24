@@ -18,7 +18,9 @@ import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -56,6 +58,9 @@ public class DashboardPanel extends JPanel {
     private JLabel countdownTimeLabel;
     private JLabel countdownTargetLabel;
     private JLabel quranVerseLabel;
+    private final List<String> quranVerses = new ArrayList<>();
+    private int currentVerseIndex = 0;
+    private Timer verseRotationTimer;
     private AnnouncementTicker ticker;
 
     // Les 5 cartes de prière, rangées par nom en minuscules ("dohr" -> carte du Dohr)
@@ -295,15 +300,44 @@ public class DashboardPanel extends JPanel {
         return cercle;
     }
 
-    // ================= 3. Verset coranique =================
+    // ================= 3. Versets coraniques (rotation automatique) =================
     private JPanel creerVerset() {
-        quranVerseLabel = creerLabel(configManager.getQuranVerse(), SwingConstants.CENTER,
-                Polices.arabe(Font.BOLD, 38), new Color(250, 225, 135));
+        quranVerseLabel = creerLabel("", SwingConstants.CENTER,
+                Polices.arabe(Font.BOLD, 36), new Color(250, 225, 135));
+        chargerVersetsCoraniques(configManager.getQuranVerse());
+
+        int delaiMs = Math.max(3, configManager.getRotationSeconds()) * 1000;
+        verseRotationTimer = new Timer(delaiMs, e -> afficherVersetSuivant());
+        verseRotationTimer.start();
 
         JPanel zone = new JPanel(new BorderLayout());
         zone.setOpaque(false);
         zone.add(quranVerseLabel, BorderLayout.CENTER);
         return zone;
+    }
+
+    private void chargerVersetsCoraniques(String rawVerses) {
+        quranVerses.clear();
+        if (rawVerses != null) {
+            for (String morceau : rawVerses.split("\\|")) {
+                String verset = morceau.trim();
+                if (!verset.isEmpty()) {
+                    quranVerses.add(verset);
+                }
+            }
+        }
+        if (quranVerses.isEmpty()) {
+            quranVerses.add("﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾");
+        }
+        currentVerseIndex = 0;
+        quranVerseLabel.setText(quranVerses.get(0));
+    }
+
+    private void afficherVersetSuivant() {
+        if (!quranVerses.isEmpty()) {
+            currentVerseIndex = (currentVerseIndex + 1) % quranVerses.size();
+            quranVerseLabel.setText(quranVerses.get(currentVerseIndex));
+        }
     }
 
     // ================= 4. Les 5 cartes de prière =================
@@ -320,9 +354,9 @@ public class DashboardPanel extends JPanel {
         return grille;
     }
 
-    // ================= 5. Bandeau d'annonces =================
+    // ================= 5. Bandeau d'annonces & invocations =================
     private JPanel creerBandeauAnnonces() {
-        ticker = new AnnouncementTicker(configManager.getAnnouncementText());
+        ticker = new AnnouncementTicker(configManager.getAnnouncementText(), configManager.getRotationSeconds());
 
         JPanel zone = new JPanel(new BorderLayout());
         zone.setOpaque(false);
@@ -398,10 +432,18 @@ public class DashboardPanel extends JPanel {
      */
     public void reloadUI() {
         mosqueNameLabel.setText(configManager.getMosqueName());
-        quranVerseLabel.setText(configManager.getQuranVerse());
+        chargerVersetsCoraniques(configManager.getQuranVerse());
+        int dureeRotationSec = configManager.getRotationSeconds();
+        if (verseRotationTimer != null) {
+            int delaiMs = Math.max(3, dureeRotationSec) * 1000;
+            verseRotationTimer.setDelay(delaiMs);
+            verseRotationTimer.setInitialDelay(delaiMs);
+            verseRotationTimer.restart();
+        }
         weatherTempLabel.setText(configManager.getWeatherTemp());
         weatherMinMaxLabel.setText("  " + configManager.getWeatherMinMax());
         ticker.setAnnouncementText(configManager.getAnnouncementText());
+        ticker.setIntervalSeconds(dureeRotationSec);
 
         updatePrayerTimes(timeCheckService.getTodayTimes());
         revalidate();

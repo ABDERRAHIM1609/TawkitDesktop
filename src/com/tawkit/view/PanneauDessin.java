@@ -23,7 +23,6 @@ public class PanneauDessin extends JPanel {
 
     public enum Dessin {
         DRAPEAU_MAROC,
-        DRAPEAU_PALESTINE,
         METEO,
         MOSQUEE,
         CERCLE_DORE
@@ -47,9 +46,6 @@ public class PanneauDessin extends JPanel {
         switch (dessin) {
             case DRAPEAU_MAROC:
                 dessinerDrapeauMaroc(g2);
-                break;
-            case DRAPEAU_PALESTINE:
-                dessinerDrapeauPalestine(g2);
                 break;
             case METEO:
                 dessinerMeteo(g2);
@@ -106,31 +102,6 @@ public class PanneauDessin extends JPanel {
             g2.drawLine((int) (cx + rayonExterieur * Math.cos(a1)), (int) (cy + rayonExterieur * Math.sin(a1)),
                     (int) (cx + rayonExterieur * Math.cos(a2)), (int) (cy + rayonExterieur * Math.sin(a2)));
         }
-    }
-
-    // ================= Drapeau de la Palestine : 3 bandes + triangle rouge =================
-    private void dessinerDrapeauPalestine(Graphics2D g2) {
-        int w = getWidth();
-        int h = getHeight();
-        int hauteurBande = h / 3;
-
-        g2.setColor(Color.BLACK);
-        g2.fillRect(0, 0, w, hauteurBande);
-        g2.setColor(Color.WHITE);
-        g2.fillRect(0, hauteurBande, w, hauteurBande);
-        g2.setColor(new Color(0, 122, 61));
-        g2.fillRect(0, hauteurBande * 2, w, h - hauteurBande * 2);
-
-        Path2D.Float triangle = new Path2D.Float();
-        triangle.moveTo(0, 0);
-        triangle.lineTo(w * 0.45f, h / 2.0f);
-        triangle.lineTo(0, h);
-        triangle.closePath();
-        g2.setColor(new Color(238, 42, 53));
-        g2.fill(triangle);
-
-        g2.setColor(new Color(255, 255, 255, 60));
-        g2.drawRect(0, 0, w - 1, h - 1);
     }
 
     // ================= Icône météo : un soleil derrière un nuage =================

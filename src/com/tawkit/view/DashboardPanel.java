@@ -133,7 +133,7 @@ public class DashboardPanel extends JPanel {
     }
 
     /**
-     * À gauche : le bouton menu, les deux drapeaux, et la météo.
+     * À gauche : le bouton menu, le drapeau du Maroc, et la météo.
      */
     private JPanel creerCoteGauche() {
         JPanel ligneMenu = new JPanel();
@@ -144,8 +144,6 @@ public class DashboardPanel extends JPanel {
         PanneauDessin drapeauMaroc = new PanneauDessin(Dessin.DRAPEAU_MAROC, 28, 18);
         drapeauMaroc.setToolTipText("المملكة المغربية • Royaume du Maroc");
         ligneMenu.add(drapeauMaroc);
-        ligneMenu.add(Box.createHorizontalStrut(6));
-        ligneMenu.add(new PanneauDessin(Dessin.DRAPEAU_PALESTINE, 28, 18));
 
         weatherTempLabel = creerLabel(configManager.getWeatherTemp(), SwingConstants.LEADING,
                 Polices.texte(Font.BOLD, 18), Color.WHITE);

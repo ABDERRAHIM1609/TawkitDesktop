@@ -9,8 +9,11 @@ import com.tawkit.model.TimeCheckService;
 
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
@@ -19,12 +22,13 @@ import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 
 /**
- * La fenêtre principale, en plein écran. Elle contient deux "cartes" empilées
- * dont une seule est visible à la fois (c'est le rôle du CardLayout) :
+ * La fenêtre principale de l'application. Elle contient deux "cartes" empilées
+ * dont une seule est visible à la fois (CardLayout) :
  *  - le tableau de bord (DashboardPanel)
  *  - l'écran noir d'attente de l'Iqama (BlackScreenPanel)
  *
- * Raccourcis clavier :  F12 = administration,  F11 = plein écran / fenêtre,  Échap = quitter.
+ * Elle utilise les boutons natifs Windows (—, ❐, ✕) dans la barre supérieure,
+ * et F11 permet de basculer en mode TV plein écran sans bordure.
  */
 public class MainFrame extends JFrame {
 
@@ -50,10 +54,18 @@ public class MainFrame extends JFrame {
         this.scheduleLoader = scheduleLoader;
         this.timeCheckService = timeCheckService;
 
-        // Plein écran sans bordure
-        setUndecorated(true);
+        // Fenêtre standard maximisée avec la barre de contrôle native de Windows (—, ❐, ✕)
+        setUndecorated(false);
+        setResizable(true);
+        setMinimumSize(new Dimension(960, 620));
         setExtendedState(JFrame.MAXIMIZED_BOTH);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                requestExit();
+            }
+        });
 
         // Les deux écrans
         dashboardPanel = new DashboardPanel(configManager, timeCheckService.getTodayTimes(), timeCheckService);
@@ -83,12 +95,7 @@ public class MainFrame extends JFrame {
         ajouterRaccourci(racine, KeyEvent.VK_ESCAPE, "exit_app", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                int reponse = JOptionPane.showConfirmDialog(MainFrame.this,
-                        I18n.get("msg.exit.confirm"), I18n.get("msg.exit.title"),
-                        JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
-                if (reponse == JOptionPane.YES_OPTION) {
-                    System.exit(0);
-                }
+                requestExit();
             }
         });
 
@@ -100,34 +107,41 @@ public class MainFrame extends JFrame {
             }
         });
 
-        // F11 : basculer entre plein écran et fenêtre normale
+        // F11 : basculer entre mode fenêtre Windows et plein écran TV sans bordure
         ajouterRaccourci(racine, KeyEvent.VK_F11, "toggle_fullscreen", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                basculerPleinEcran();
+                toggleFullScreen();
             }
         });
     }
 
-    /**
-     * Associe une touche à une action : quand on appuie sur la touche, l'action s'exécute.
-     */
     private void ajouterRaccourci(JPanel racine, int touche, String nom, AbstractAction action) {
         racine.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(touche, 0), nom);
         racine.getActionMap().put(nom, action);
     }
 
-    private void basculerPleinEcran() {
-        boolean etaitPleinEcran = isUndecorated();
-        dispose(); // il faut fermer la fenêtre pour pouvoir changer ses bordures
-        setUndecorated(!etaitPleinEcran);
-        if (etaitPleinEcran) {
-            setSize(1280, 800); // on passe en fenêtre normale
-            setLocationRelativeTo(null);
-        } else {
-            setExtendedState(JFrame.MAXIMIZED_BOTH);
-        }
+    /**
+     * Bascule entre le mode fenêtre Windows (avec barre —, ❐, ✕) et le mode plein écran TV sans bordure (F11).
+     */
+    public void toggleFullScreen() {
+        boolean sansBordureActuel = isUndecorated();
+        dispose();
+        setUndecorated(!sansBordureActuel);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
         setVisible(true);
+    }
+
+    /**
+     * Demande confirmation puis ferme proprement l'application.
+     */
+    public void requestExit() {
+        int reponse = JOptionPane.showConfirmDialog(this,
+                I18n.get("msg.exit.confirm"), I18n.get("msg.exit.title"),
+                JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (reponse == JOptionPane.YES_OPTION) {
+            System.exit(0);
+        }
     }
 
     // ================= Changement d'écran =================
@@ -135,6 +149,8 @@ public class MainFrame extends JFrame {
     public void openAdminDialog() {
         if (adminDialog == null) {
             adminDialog = new AdminDialog(this, configManager, scheduleLoader, timeCheckService, prayerStateController);
+        } else {
+            adminDialog.refreshAvailableScheduleFiles();
         }
         adminDialog.setLocationRelativeTo(this);
         adminDialog.setVisible(true);

@@ -92,11 +92,12 @@ public class TimeCheckService {
     }
 
     /**
-     * (Re)charge les horaires d'aujourd'hui depuis le fichier CSV.
+     * (Re)charge les horaires d'aujourd'hui depuis le fichier CSV/XML et applique les décalages manuels.
      */
     public void refreshTodayTimes() {
         currentDate = LocalDate.now();
-        todayTimes = scheduleLoader.getTodaySchedule();
+        todayTimes = configManager.applyPrayerOffsets(scheduleLoader.getTodaySchedule());
+        dernierDeclenchement = "";
     }
 
     public DailyPrayerTimes getTodayTimes() {

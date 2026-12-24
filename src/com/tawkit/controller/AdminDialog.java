@@ -89,6 +89,8 @@ public class AdminDialog extends JDialog {
         { "horaires_marrakech.csv", "مراكش (Marrakech)", "Marrakech (مراكش)" },
         { "horaires_tanger.csv", "طنجة (Tanger)", "Tanger (طنجة)" },
         { "horaires_agadir.csv", "أكادير (Agadir)", "Agadir (أكادير)" },
+        { "horaires_tiznit.csv", "تيزنيت (Tiznit)", "Tiznit (تيزنيت)" },
+        { "horaires_alhoceima.csv", "الحسيمة (Al Hoceïma)", "Al Hoceïma (الحسيمة)" },
         { "horaires_oujda.csv", "وجدة (Oujda)", "Oujda (وجدة)" },
         { "horaires_ville.csv", "تقويم عام (المغرب)", "Calendrier général (المغرب)" },
     };
@@ -103,8 +105,10 @@ public class AdminDialog extends JDialog {
         { DailyPrayerTimes.ICHA, "Icha" },
     };
 
-    // Annonces rapides (boutons de l'onglet 1) : { clé du texte du bouton, texte ajouté }
+    // Annonces & invocations rapides (boutons de l'onglet 1) : { clé du texte du bouton, texte ajouté }
     private static final String[][] ANNONCES_RAPIDES = {
+        { "announcements.dua.mosque", "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ" },
+        { "announcements.dua.dhikr", "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ" },
         { "announcements.hizb", "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية)" },
         { "announcements.jumuaa", "خطبة وصلاة الجمعة تبدأ على الساعة 13:00 برحاب المسجد" },
         { "announcements.lesson", "درس في الفقه والحديث الشريف وفق المذهب المالكي بعد صلاة المغرب" },
@@ -115,9 +119,10 @@ public class AdminDialog extends JDialog {
     private JComboBox<String> langComboBox;
     private JTabbedPane tabbedPane;
 
-    // Onglet 1 : Mosquée & Annonces
+    // Onglet 1 : Mosquée, Versets & Invocations/Annonces
     private JTextField mosqueNameField;
-    private JTextField quranVerseField;
+    private JTextArea quranVerseArea;
+    private JSpinner rotationSecondsSpinner;
     private JTextField weatherTempField;
     private JTextField weatherMinMaxField;
     private JTextArea announcementArea;
@@ -125,13 +130,16 @@ public class AdminDialog extends JDialog {
     // Onglet 2 : Horaires & Calendrier
     private JComboBox<String> csvFilesCombo;
     private JPanel todayScheduleGrid;
+    private JSpinner[] prayerOffsetSpinners;
+    private JLabel[] prayerPreviewLabels;
     private JSpinner hijriSpinner;
     private JSpinner duhaOffsetSpinner;
     private JLabel duhaPreviewLabel;
     private JRadioButton clock24Radio;
 
-    // Onglet 3 : Minuteurs d'Iqama (un champ par prière, dans l'ordre de DailyPrayerTimes.MANDATORY_NAMES)
+    // Onglet 3 : Minuteurs d'Iqama & Durée de la Prière (écran noir)
     private JSpinner[] iqamaSpinners;
+    private JSpinner prayerDurationSpinner;
 
     // Onglet 4 : Microphone & Audio
     private AdhanAudioPlayer previewAudioPlayer;
@@ -140,8 +148,12 @@ public class AdminDialog extends JDialog {
     private Timer adhanProgressTimer;
 
     private JCheckBox voiceEnabledCheck;
+    private JComboBox<String> micDeviceCombo;
+    private JSpinner guardDelaySpinner;
+    private JSpinner pauseHoldSpinner;
     private JSlider thresholdSlider;
     private JProgressBar micLiveProgressBar;
+    private JProgressBar micConfirmProgressBar;
     private JButton micTestButton;
     private IqamaVoiceDetector testVoiceDetector;
     private Timer micLevelTimer;
@@ -288,36 +300,76 @@ public class AdminDialog extends JDialog {
         page.add(carteMosquee);
         page.add(Box.createVerticalStrut(14));
 
-        // 2. Verset coranique : liste de versets prêts, champ de texte, aperçu
+        // 2. Versets coraniques en rotation automatique + réglage de la durée (10 s par défaut)
         JPanel carteVerset = createCardPanel(I18n.get("quran.section"));
         carteVerset.setLayout(new GridBagLayout());
 
         String[] versetsPrets = {
+            "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾",
             "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾",
             "﴿ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾",
             "﴿ وَأَقِمِ ٱلصَّلَوٰةَ إِنَّ ٱلصَّلَوٰةَ تَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ ﴾",
-            "﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾",
-            "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾"
+            "﴿ حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ ﴾",
+            "﴿ إِنَّمَا يَعْمُرُ مَسَاجِدَ اللَّهِ مَنْ آمَنَ بِاللَّهِ وَالْيَوْمِ الْآخِرِ وَأَقَامَ الصَّلَاةَ ﴾",
+            "﴿ رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي رَبَّنَا وَتَقَبَّلْ دُعَاءِ ﴾",
+            "﴿ وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ ﴾",
+            "﴿ فِي بُيُوتٍ أَذِنَ اللَّهُ أَن تُرْفَعَ وَيُذْكَرَ فِيهَا اسْمُهُ ﴾",
+            "﴿ قَدْ أَفْلَحَ الْمُؤْمِنُونَ ۝ الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ ﴾",
+            "﴿ وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا ﴾",
+            "﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾"
         };
         JComboBox<String> versetsCombo = new JComboBox<>(versetsPrets);
-        versetsCombo.setFont(Polices.arabe(Font.BOLD, 17));
-        versetsCombo.setSelectedItem(configManager.getQuranVerse());
+        versetsCombo.setFont(Polices.arabe(Font.BOLD, 16));
 
-        quranVerseField = new JTextField(configManager.getQuranVerse(), 25);
-        quranVerseField.setFont(Polices.arabe(Font.BOLD, 19));
-        versetsCombo.addActionListener(e -> {
+        JButton btnAjouterVerset = createMiniButton(I18n.get("quran.add"));
+        btnAjouterVerset.setFont(Polices.texte(Font.BOLD, 12));
+        btnAjouterVerset.addActionListener(e -> {
             String choisi = (String) versetsCombo.getSelectedItem();
             if (choisi != null) {
-                quranVerseField.setText(choisi);
+                appendQuranVerse(choisi);
             }
         });
 
-        JLabel apercuVerset = creerApercu(configManager.getQuranVerse(), 22, COLOR_AMBER, new Color(40, 5, 10), new Color(212, 175, 55, 120));
-        quranVerseField.addCaretListener(e -> apercuVerset.setText(quranVerseField.getText().trim()));
+        JPanel ligneChoixVerset = new JPanel(new BorderLayout(8, 0));
+        ligneChoixVerset.setOpaque(false);
+        ligneChoixVerset.add(versetsCombo, BorderLayout.CENTER);
+        ligneChoixVerset.add(btnAjouterVerset, BorderLayout.LINE_END);
 
-        ajouterLigne(carteVerset, 0, I18n.get("quran.presets"), versetsCombo, 0.25);
-        ajouterLigne(carteVerset, 1, I18n.get("quran.verse"), quranVerseField, 0.25);
+        quranVerseArea = new JTextArea(configManager.getQuranVerse(), 3, 25);
+        quranVerseArea.setFont(Polices.arabe(Font.PLAIN, 17));
+        quranVerseArea.setLineWrap(true);
+        quranVerseArea.setWrapStyleWord(true);
+        quranVerseArea.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
+
+        JLabel apercuVerset = creerApercu(extrairePremierElement(configManager.getQuranVerse()),
+                21, COLOR_AMBER, new Color(40, 5, 10), new Color(212, 175, 55, 120));
+        quranVerseArea.addCaretListener(e -> apercuVerset.setText(extrairePremierElement(quranVerseArea.getText())));
+        versetsCombo.addActionListener(e -> {
+            String choisi = (String) versetsCombo.getSelectedItem();
+            if (choisi != null) {
+                apercuVerset.setText(choisi);
+            }
+        });
+
+        // Réglage de la durée de rotation automatique (versets + invocations, 10 s par défaut)
+        rotationSecondsSpinner = new JSpinner(new SpinnerNumberModel(configManager.getRotationSeconds(), 3, 300, 1));
+        rotationSecondsSpinner.setFont(Polices.texte(Font.BOLD, 14));
+        rotationSecondsSpinner.setPreferredSize(new Dimension(72, 28));
+
+        JPanel ligneRotation = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        ligneRotation.setOpaque(false);
+        ligneRotation.add(rotationSecondsSpinner);
+        ligneRotation.add(new JLabel(I18n.get("rotation.sec")));
+        for (int secPreset : new int[] { 5, 10, 15, 30 }) {
+            JButton btnSec = createMiniButton(secPreset + "s");
+            btnSec.addActionListener(e -> rotationSecondsSpinner.setValue(secPreset));
+            ligneRotation.add(btnSec);
+        }
+
+        ajouterLigne(carteVerset, 0, I18n.get("quran.presets"), ligneChoixVerset, 0.25);
+        ajouterLigne(carteVerset, 1, I18n.get("quran.verse"), new JScrollPane(quranVerseArea), 0.25);
         ajouterLigne(carteVerset, 2, I18n.get("quran.preview"), apercuVerset, 0.25);
+        ajouterLigne(carteVerset, 3, I18n.get("rotation.label"), ligneRotation, 0.25);
         page.add(carteVerset);
         page.add(Box.createVerticalStrut(14));
 
@@ -368,6 +420,31 @@ public class AdminDialog extends JDialog {
     }
 
     /**
+     * Ajoute un verset coranique à la liste (séparateur "|").
+     */
+    private void appendQuranVerse(String verse) {
+        String actuel = quranVerseArea.getText().trim();
+        if (actuel.isEmpty()) {
+            quranVerseArea.setText(verse);
+        } else if (!actuel.contains(verse)) {
+            quranVerseArea.setText(actuel + "  |  " + verse);
+        }
+    }
+
+    private static String extrairePremierElement(String texteComplet) {
+        if (texteComplet == null) {
+            return "";
+        }
+        for (String morceau : texteComplet.split("\\|")) {
+            String propre = morceau.trim();
+            if (!propre.isEmpty()) {
+                return propre;
+            }
+        }
+        return "";
+    }
+
+    /**
      * Ajoute une annonce à la fin du texte (les annonces sont séparées par "|").
      */
     private void appendAnnouncement(String text) {
@@ -398,12 +475,64 @@ public class AdminDialog extends JDialog {
     private JScrollPane buildTab2ScheduleAndCalendar() {
         JPanel page = creerPageOnglet();
 
-        // 1. Choix du fichier CSV (la ville) et aperçu des horaires d'aujourd'hui
+        // 1. Choix du fichier CSV/XML (la ville) + ajustement manuel en minutes de chaque prière
         JPanel carteCsv = createCardPanel(I18n.get("schedule.section"));
         carteCsv.setLayout(new BorderLayout(10, 10));
 
-        todayScheduleGrid = new JPanel(new GridLayout(1, 6, 8, 0));
+        todayScheduleGrid = new JPanel(new GridLayout(1, HORAIRES_AFFICHES.length, 8, 0));
         todayScheduleGrid.setOpaque(false);
+
+        prayerOffsetSpinners = new JSpinner[HORAIRES_AFFICHES.length];
+        prayerPreviewLabels = new JLabel[HORAIRES_AFFICHES.length];
+
+        for (int i = 0; i < HORAIRES_AFFICHES.length; i++) {
+            String clePriere = HORAIRES_AFFICHES[i][0];
+            String nomLatinTxt = HORAIRES_AFFICHES[i][1];
+
+            JLabel nomArabe = new JLabel(DailyPrayerTimes.getArabicName(clePriere), SwingConstants.CENTER);
+            nomArabe.setAlignmentX(0.5f);
+            nomArabe.setFont(Polices.arabe(Font.BOLD, 18));
+            nomArabe.setForeground(COLOR_CRIMSON_DARK);
+
+            JLabel nomLatin = new JLabel(nomLatinTxt, SwingConstants.CENTER);
+            nomLatin.setAlignmentX(0.5f);
+            nomLatin.setFont(Polices.texte(Font.PLAIN, 11));
+            nomLatin.setForeground(Color.GRAY);
+
+            JLabel heureLabel = new JLabel("--:--", SwingConstants.CENTER);
+            heureLabel.setAlignmentX(0.5f);
+            heureLabel.setFont(Polices.texte(Font.BOLD, 16));
+            prayerPreviewLabels[i] = heureLabel;
+
+            int decalageActuel = configManager.getPrayerOffsetMinutes(clePriere);
+            JSpinner spinnerOffset = new JSpinner(new SpinnerNumberModel(decalageActuel, -720, 720, 1));
+            spinnerOffset.setFont(Polices.texte(Font.BOLD, 13));
+            spinnerOffset.setMaximumSize(new Dimension(78, 28));
+            spinnerOffset.setAlignmentX(0.5f);
+            spinnerOffset.addChangeListener(e -> refreshSchedulePreviewGrid());
+            prayerOffsetSpinners[i] = spinnerOffset;
+
+            JLabel uniteLbl = new JLabel(I18n.get("offset.unit") + " (-/+)", SwingConstants.CENTER);
+            uniteLbl.setAlignmentX(0.5f);
+            uniteLbl.setFont(Polices.texte(Font.PLAIN, 11));
+            uniteLbl.setForeground(Color.GRAY);
+
+            JPanel puce = new JPanel();
+            puce.setLayout(new BoxLayout(puce, BoxLayout.Y_AXIS));
+            puce.setBackground(Color.WHITE);
+            puce.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
+                    BorderFactory.createEmptyBorder(6, 6, 8, 6)));
+            puce.add(nomArabe);
+            puce.add(nomLatin);
+            puce.add(Box.createVerticalStrut(4));
+            puce.add(heureLabel);
+            puce.add(Box.createVerticalStrut(6));
+            puce.add(spinnerOffset);
+            puce.add(Box.createVerticalStrut(2));
+            puce.add(uniteLbl);
+            todayScheduleGrid.add(puce);
+        }
 
         csvFilesCombo = new JComboBox<>(scanAvailableCsvFiles());
         csvFilesCombo.setRenderer(new DefaultListCellRenderer() {
@@ -412,7 +541,7 @@ public class AdminDialog extends JDialog {
                                                           boolean isSelected, boolean cellHasFocus) {
                 JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 if (value != null) {
-                    label.setText(getMoroccanCityLabel((String) value)); // on affiche le nom de la ville
+                    label.setText(getMoroccanCityLabel((String) value));
                 }
                 return label;
             }
@@ -426,14 +555,45 @@ public class AdminDialog extends JDialog {
         ligneCsv.add(new JLabel(I18n.get("city.csv")));
         ligneCsv.add(csvFilesCombo);
 
+        // Boutons rapides pour décaler tous les horaires d'un coup (ex: +60 min GMT+1, -1/+1 min, ou Reset 0)
+        JPanel barreDecalageRapide = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
+        barreDecalageRapide.setOpaque(false);
+        barreDecalageRapide.add(new JLabel(I18n.get("offset.quick")));
+
+        JButton btnResetZero = createMiniButton(I18n.get("offset.reset"));
+        btnResetZero.addActionListener(e -> appliquerDecalageGlobalFixe(0));
+        barreDecalageRapide.add(btnResetZero);
+
+        JButton btnMoins60 = createMiniButton("-60 " + I18n.get("offset.unit"));
+        btnMoins60.addActionListener(e -> appliquerDecalageGlobalFixe(-60));
+        barreDecalageRapide.add(btnMoins60);
+
+        JButton btnPlus60 = createMiniButton("+60 " + I18n.get("offset.unit") + " (GMT+1)");
+        btnPlus60.addActionListener(e -> appliquerDecalageGlobalFixe(60));
+        barreDecalageRapide.add(btnPlus60);
+
+        JButton btnMoins1 = createMiniButton("-1 " + I18n.get("offset.unit"));
+        btnMoins1.addActionListener(e -> ajouterDecalageGlobalRelatif(-1));
+        barreDecalageRapide.add(btnMoins1);
+
+        JButton btnPlus1 = createMiniButton("+1 " + I18n.get("offset.unit"));
+        btnPlus1.addActionListener(e -> ajouterDecalageGlobalRelatif(1));
+        barreDecalageRapide.add(btnPlus1);
+
+        JPanel hautCarte = new JPanel();
+        hautCarte.setLayout(new BoxLayout(hautCarte, BoxLayout.Y_AXIS));
+        hautCarte.setOpaque(false);
+        hautCarte.add(ligneCsv);
+        hautCarte.add(Box.createVerticalStrut(4));
+        hautCarte.add(barreDecalageRapide);
+
         JPanel apercuHoraires = new JPanel(new BorderLayout(5, 5));
         apercuHoraires.setOpaque(false);
         apercuHoraires.add(new JLabel(I18n.get("today.times.title")), BorderLayout.NORTH);
         apercuHoraires.add(todayScheduleGrid, BorderLayout.CENTER);
 
-        carteCsv.add(ligneCsv, BorderLayout.NORTH);
+        carteCsv.add(hautCarte, BorderLayout.NORTH);
         carteCsv.add(apercuHoraires, BorderLayout.CENTER);
-        refreshSchedulePreviewGrid();
 
         page.add(carteCsv);
         page.add(Box.createVerticalStrut(14));
@@ -482,68 +642,81 @@ public class AdminDialog extends JDialog {
         carteHorloge.add(clock12Radio);
 
         page.add(carteHorloge);
+        refreshSchedulePreviewGrid();
         return new JScrollPane(page);
     }
 
-    /**
-     * Affiche l'heure du Duha qui résulte du délai choisi.
-     */
-    private void updateDuhaPreview() {
-        int delai = (Integer) duhaOffsetSpinner.getValue();
-        String heureDuha = scheduleLoader.getTodaySchedule().getDuha(delai).toString();
-        duhaPreviewLabel.setText(" → " + I18n.get("duha.preview") + " " + heureDuha);
+    private void appliquerDecalageGlobalFixe(int minutes) {
+        if (prayerOffsetSpinners == null) {
+            return;
+        }
+        for (JSpinner sp : prayerOffsetSpinners) {
+            sp.setValue(minutes);
+        }
     }
 
-    /**
-     * Affiche les 6 horaires d'aujourd'hui du fichier CSV choisi dans la liste.
-     */
-    private void refreshSchedulePreviewGrid() {
-        todayScheduleGrid.removeAll();
+    private void ajouterDecalageGlobalRelatif(int deltaMinutes) {
+        if (prayerOffsetSpinners == null) {
+            return;
+        }
+        for (JSpinner sp : prayerOffsetSpinners) {
+            int val = (Integer) sp.getValue();
+            int nouveau = Math.max(-720, Math.min(720, val + deltaMinutes));
+            sp.setValue(nouveau);
+        }
+    }
 
-        // Si l'administrateur a choisi un autre fichier que l'actuel, on le lit juste pour l'aperçu
-        String csvChoisi = (String) csvFilesCombo.getSelectedItem();
+    private DailyPrayerTimes getPreviewBaseSchedule() {
+        String csvChoisi = (csvFilesCombo != null) ? (String) csvFilesCombo.getSelectedItem() : null;
         CsvScheduleLoader loader = scheduleLoader;
         if (csvChoisi != null && !csvChoisi.equals(configManager.getCityCsv())) {
             loader = new CsvScheduleLoader(new File("resources/horaires", csvChoisi));
         }
-        DailyPrayerTimes aujourdhui = loader.getTodaySchedule();
-
-        for (String[] horaire : HORAIRES_AFFICHES) {
-            JLabel nomArabe = new JLabel(DailyPrayerTimes.getArabicName(horaire[0]), SwingConstants.CENTER);
-            nomArabe.setAlignmentX(0.5f);
-            nomArabe.setFont(Polices.arabe(Font.BOLD, 18));
-            nomArabe.setForeground(COLOR_CRIMSON_DARK);
-
-            JLabel nomLatin = new JLabel(horaire[1], SwingConstants.CENTER);
-            nomLatin.setAlignmentX(0.5f);
-            nomLatin.setFont(Polices.texte(Font.PLAIN, 11));
-            nomLatin.setForeground(Color.GRAY);
-
-            JLabel heure = new JLabel(aujourdhui.getTime(horaire[0]).toString(), SwingConstants.CENTER);
-            heure.setAlignmentX(0.5f);
-            heure.setFont(Polices.texte(Font.BOLD, 15));
-            heure.setForeground(Color.BLACK);
-
-            JPanel puce = new JPanel();
-            puce.setLayout(new BoxLayout(puce, BoxLayout.Y_AXIS));
-            puce.setBackground(Color.WHITE);
-            puce.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
-                    BorderFactory.createEmptyBorder(6, 6, 6, 6)));
-            puce.add(nomArabe);
-            puce.add(nomLatin);
-            puce.add(Box.createVerticalStrut(3));
-            puce.add(heure);
-            todayScheduleGrid.add(puce);
-        }
-
-        todayScheduleGrid.revalidate();
-        todayScheduleGrid.repaint();
+        return loader.getTodaySchedule();
     }
 
     /**
-     * Le nom de la ville correspondant à un fichier CSV (ex : "horaires_fes.csv" -> "فاس (Fès)").
-     * Si le fichier n'est pas dans la liste, on affiche son nom tel quel.
+     * Affiche l'heure du Duha qui résulte du Chourouq (ajusté) + le délai choisi.
+     */
+    private void updateDuhaPreview() {
+        if (duhaOffsetSpinner == null || duhaPreviewLabel == null) {
+            return;
+        }
+        int delai = (Integer) duhaOffsetSpinner.getValue();
+        int offsetChourouq = (prayerOffsetSpinners != null && prayerOffsetSpinners.length > 1)
+                ? (Integer) prayerOffsetSpinners[1].getValue()
+                : configManager.getPrayerOffsetMinutes(DailyPrayerTimes.CHOUROUQ);
+        String heureDuha = getPreviewBaseSchedule().getChourouq()
+                .plusMinutes(offsetChourouq)
+                .plusMinutes(Math.max(5, delai))
+                .toString();
+        duhaPreviewLabel.setText(" → " + I18n.get("duha.preview") + " " + heureDuha);
+    }
+
+    /**
+     * Met à jour en direct les 6 horaires d'aujourd'hui selon la ville et les décalages en minutes.
+     */
+    private void refreshSchedulePreviewGrid() {
+        if (prayerPreviewLabels == null || prayerOffsetSpinners == null) {
+            return;
+        }
+        DailyPrayerTimes aujourdhuiBrut = getPreviewBaseSchedule();
+
+        for (int i = 0; i < HORAIRES_AFFICHES.length; i++) {
+            String clePriere = HORAIRES_AFFICHES[i][0];
+            int decalage = (Integer) prayerOffsetSpinners[i].getValue();
+            String heureFinale = aujourdhuiBrut.getTime(clePriere).plusMinutes(decalage).toString();
+
+            prayerPreviewLabels[i].setText(heureFinale);
+            prayerPreviewLabels[i].setForeground(decalage != 0 ? COLOR_GREEN : Color.BLACK);
+        }
+        updateDuhaPreview();
+    }
+
+    /**
+     * Le nom de la ville correspondant à un fichier CSV ou XML.
+     * Si l'utilisateur a ajouté manuellement un nouveau fichier (ex: "tiznit_mois.xml" ou "horaires_tetouan.csv"),
+     * son nom est nettoyé et formaté automatiquement.
      */
     private static String getMoroccanCityLabel(String fichier) {
         for (String[] ville : VILLES) {
@@ -551,11 +724,53 @@ public class AdminDialog extends JDialog {
                 return I18n.isFrench() ? ville[2] : ville[1];
             }
         }
+
+        String min = fichier.toLowerCase();
+        boolean estXml = min.endsWith(".xml");
+        String suffixeFormat = estXml ? " [XML]" : "";
+
+        if (min.contains("tiznit")) {
+            return (I18n.isFrench() ? "Tiznit (تيزنيت)" : "تيزنيت (Tiznit)") + suffixeFormat;
+        }
+        if (min.contains("hoceima") || min.contains("houceima") || min.contains("hociema")) {
+            return (I18n.isFrench() ? "Al Hoceïma (الحسيمة)" : "الحسيمة (Al Hoceïma)") + suffixeFormat;
+        }
+
+        // Formatage propre d'un nom de fichier ajouté manuellement (ex: "horaires_tetouan.xml" -> "Tetouan [XML]")
+        String propre = fichier.replaceFirst("(?i)^horaires[_-]?", "")
+                               .replaceFirst("(?i)\\.(csv|xml)$", "")
+                               .replace('_', ' ')
+                               .replace('-', ' ')
+                               .trim();
+        if (!propre.isEmpty()) {
+            propre = propre.substring(0, 1).toUpperCase() + propre.substring(1);
+            return propre + suffixeFormat;
+        }
         return fichier;
     }
 
     /**
-     * La liste des fichiers d'horaires disponibles : les villes connues d'abord, puis les autres .csv.
+     * Re-scanne le dossier resources/horaires/ à chaque ouverture de F12 pour détecter
+     * immédiatement tout nouveau fichier .csv ou .xml ajouté manuellement, sans redémarrer.
+     */
+    public void refreshAvailableScheduleFiles() {
+        if (csvFilesCombo == null) {
+            return;
+        }
+        String selectionActuelle = (String) csvFilesCombo.getSelectedItem();
+        if (selectionActuelle == null || selectionActuelle.isEmpty()) {
+            selectionActuelle = configManager.getCityCsv();
+        }
+        csvFilesCombo.removeAllItems();
+        for (String nomFichier : scanAvailableCsvFiles()) {
+            csvFilesCombo.addItem(nomFichier);
+        }
+        csvFilesCombo.setSelectedItem(selectionActuelle);
+        refreshSchedulePreviewGrid();
+    }
+
+    /**
+     * La liste des fichiers d'horaires disponibles (.csv et .xml) dans resources/horaires/.
      */
     private String[] scanAvailableCsvFiles() {
         List<String> fichiers = new ArrayList<>();
@@ -567,7 +782,10 @@ public class AdminDialog extends JDialog {
             }
         }
 
-        File[] autres = dossier.listFiles((d, nom) -> nom.toLowerCase().endsWith(".csv"));
+        File[] autres = dossier.listFiles((d, nom) -> {
+            String n = nom.toLowerCase();
+            return n.endsWith(".csv") || n.endsWith(".xml");
+        });
         if (autres != null) {
             for (File f : autres) {
                 if (!fichiers.contains(f.getName())) {
@@ -609,6 +827,34 @@ public class AdminDialog extends JDialog {
             grille.add(createPrayerIqamaCard(DailyPrayerTimes.getArabicName(prieres[i]), prieres[i], iqamaSpinners[i]));
         }
         page.add(grille);
+        page.add(Box.createVerticalStrut(16));
+
+        // 2ème compteur (après l'Iqama) : durée de l'écran 100 % noir pendant la prière (5 min par défaut)
+        JPanel carteDureePriere = createCardPanel(I18n.get("prayer.duration.section"));
+        carteDureePriere.setLayout(new BorderLayout(8, 8));
+
+        prayerDurationSpinner = new JSpinner(new SpinnerNumberModel(configManager.getPrayerDurationMinutes(), 1, 60, 1));
+        prayerDurationSpinner.setFont(Polices.texte(Font.BOLD, 18));
+        prayerDurationSpinner.setPreferredSize(new Dimension(80, 34));
+
+        JPanel ligneReglagePriere = new JPanel(new FlowLayout(FlowLayout.LEADING, 10, 4));
+        ligneReglagePriere.setOpaque(false);
+        ligneReglagePriere.add(new JLabel(I18n.get("prayer.duration.label")));
+        ligneReglagePriere.add(prayerDurationSpinner);
+        ligneReglagePriere.add(new JLabel(I18n.get("iqama.min")));
+        for (int minPreset : new int[] { 3, 5, 7, 10 }) {
+            JButton btnMin = createMiniButton(minPreset + " " + I18n.get("iqama.min"));
+            btnMin.addActionListener(e -> prayerDurationSpinner.setValue(minPreset));
+            ligneReglagePriere.add(btnMin);
+        }
+
+        JLabel notePriere = new JLabel("● " + I18n.get("prayer.duration.hint"));
+        notePriere.setFont(Polices.texte(Font.PLAIN, 12));
+        notePriere.setForeground(Color.DARK_GRAY);
+
+        carteDureePriere.add(ligneReglagePriere, BorderLayout.CENTER);
+        carteDureePriere.add(notePriere, BorderLayout.SOUTH);
+        page.add(carteDureePriere);
 
         return new JScrollPane(page);
     }
@@ -701,7 +947,7 @@ public class AdminDialog extends JDialog {
         page.add(carteAdhan);
         page.add(Box.createVerticalStrut(14));
 
-        // 2. Détection de la voix de l'Iqama au microphone
+        // 2. Détection vocale intelligente de l'Iqama au microphone
         JPanel carteVoix = createCardPanel(I18n.get("voice.section"));
         carteVoix.setLayout(new GridBagLayout());
 
@@ -714,7 +960,41 @@ public class AdminDialog extends JDialog {
         ligneCase.gridwidth = 2; // la case à cocher occupe les deux colonnes
         carteVoix.add(voiceEnabledCheck, ligneCase);
 
-        // Curseur de sensibilité (le "seuil" de niveau sonore) avec sa valeur à droite
+        // Choix du périphérique microphone (micro par défaut + micros détectés sur le PC)
+        List<String> listeMicros = new ArrayList<>();
+        listeMicros.add(I18n.get("voice.device.default"));
+        listeMicros.addAll(IqamaVoiceDetector.getAvailableMicrophones());
+        micDeviceCombo = new JComboBox<>(listeMicros.toArray(new String[0]));
+        micDeviceCombo.setFont(Polices.texte(Font.PLAIN, 13));
+        String microSauvegarde = configManager.getVoiceDevice();
+        if (!microSauvegarde.isEmpty() && listeMicros.contains(microSauvegarde)) {
+            micDeviceCombo.setSelectedItem(microSauvegarde);
+        } else {
+            micDeviceCombo.setSelectedIndex(0);
+        }
+        micDeviceCombo.addActionListener(e -> {
+            if (testVoiceDetector != null && testVoiceDetector.isListening()) {
+                stopMicTest();
+                startMicTest();
+            }
+        });
+
+        // Délai de garde après l'Adhan (en secondes, 10 s par défaut) + boutons rapides
+        guardDelaySpinner = new JSpinner(new SpinnerNumberModel(configManager.getVoiceGuardSeconds(), 0, 600, 1));
+        guardDelaySpinner.setFont(Polices.texte(Font.BOLD, 14));
+        guardDelaySpinner.setPreferredSize(new Dimension(75, 30));
+
+        JPanel ligneDelaiGarde = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        ligneDelaiGarde.setOpaque(false);
+        ligneDelaiGarde.add(guardDelaySpinner);
+        ligneDelaiGarde.add(new JLabel(I18n.get("voice.guard.hint")));
+        for (int sec : new int[] { 0, 10, 30, 60 }) {
+            JButton btnSec = createMiniButton(sec + "s");
+            btnSec.addActionListener(e -> guardDelaySpinner.setValue(sec));
+            ligneDelaiGarde.add(btnSec);
+        }
+
+        // Curseur de sensibilité minimale (le "seuil" RMS) avec sa valeur à droite
         int seuil = configManager.getVoiceThreshold();
         thresholdSlider = new JSlider(500, 10000, seuil);
         thresholdSlider.setMajorTickSpacing(2000);
@@ -725,31 +1005,102 @@ public class AdminDialog extends JDialog {
 
         JLabel valeurSeuil = new JLabel(String.valueOf(seuil));
         valeurSeuil.setFont(Polices.texte(Font.BOLD, 14));
-        thresholdSlider.addChangeListener(e -> valeurSeuil.setText(String.valueOf(thresholdSlider.getValue())));
+        thresholdSlider.addChangeListener(e -> {
+            int val = thresholdSlider.getValue();
+            valeurSeuil.setText(String.valueOf(val));
+            if (testVoiceDetector != null) {
+                testVoiceDetector.setThreshold(val);
+            }
+        });
 
         JPanel ligneCurseur = new JPanel(new BorderLayout(10, 0));
         ligneCurseur.setOpaque(false);
         ligneCurseur.add(thresholdSlider, BorderLayout.CENTER);
         ligneCurseur.add(valeurSeuil, BorderLayout.LINE_END);
 
-        // Vumètre : une barre qui montre le volume du micro en direct
+        // Vumètre 1 : niveau vocal filtré (300 - 3400 Hz) et reconnaissance Voix vs Bruit
         micLiveProgressBar = new JProgressBar(0, 10000);
         micLiveProgressBar.setStringPainted(true);
         micLiveProgressBar.setString(I18n.get("mic.inactive"));
         micLiveProgressBar.setPreferredSize(new Dimension(300, 26));
         micLiveProgressBar.setForeground(new Color(40, 167, 69));
 
-        ajouterLigne(carteVoix, 1, I18n.get("voice.threshold"), ligneCurseur, 0.35);
-        ajouterLigne(carteVoix, 2, I18n.get("voice.live"), micLiveProgressBar, 0.35);
+        // Vumètre 2 : progression de la confirmation Iqama (0-100 %) + bruit ambiant et seuil dynamique
+        micConfirmProgressBar = new JProgressBar(0, 100);
+        micConfirmProgressBar.setStringPainted(true);
+        micConfirmProgressBar.setString(String.format(I18n.get("mic.ambient.info"), 0, 0, seuil));
+        micConfirmProgressBar.setPreferredSize(new Dimension(300, 24));
+        micConfirmProgressBar.setForeground(COLOR_GOLD);
+
+        ajouterLigne(carteVoix, 1, I18n.get("voice.device"), micDeviceCombo, 0.35);
+        ajouterLigne(carteVoix, 2, I18n.get("voice.guard"), ligneDelaiGarde, 0.35);
+        ajouterLigne(carteVoix, 3, I18n.get("voice.threshold"), ligneCurseur, 0.35);
+        ajouterLigne(carteVoix, 4, I18n.get("voice.live"), micLiveProgressBar, 0.35);
+        ajouterLigne(carteVoix, 5, I18n.get("voice.confirm.label"), micConfirmProgressBar, 0.35);
 
         micTestButton = new JButton(I18n.get("btn.mic.test"));
         micTestButton.setFont(Polices.texte(Font.BOLD, 13));
         micTestButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         micTestButton.addActionListener(e -> toggleMicTest());
+
+        // Petit bouton discret ("presque caché") pour déplier les réglages avancés
+        JButton btnOptionsAvancees = new JButton(I18n.get("voice.advanced.show"));
+        btnOptionsAvancees.setFont(Polices.texte(Font.PLAIN, 11));
+        btnOptionsAvancees.setForeground(new Color(140, 145, 152));
+        btnOptionsAvancees.setContentAreaFilled(false);
+        btnOptionsAvancees.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+        btnOptionsAvancees.setFocusPainted(false);
+        btnOptionsAvancees.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        JPanel barreBoutonTest = new JPanel(new BorderLayout(10, 0));
+        barreBoutonTest.setOpaque(false);
+        barreBoutonTest.add(micTestButton, BorderLayout.LINE_START);
+        barreBoutonTest.add(btnOptionsAvancees, BorderLayout.LINE_END);
+
         GridBagConstraints ligneBouton = creerContraintes();
         ligneBouton.gridx = 1;
-        ligneBouton.gridy = 3;
-        carteVoix.add(micTestButton, ligneBouton);
+        ligneBouton.gridy = 6;
+        carteVoix.add(barreBoutonTest, ligneBouton);
+
+        // Panneau avancé replié par défaut (tolérance de pause de 2,5 s entre les phrases de l'Iqama)
+        double pauseInitialeSec = configManager.getVoicePauseMs() / 1000.0;
+        pauseHoldSpinner = new JSpinner(new SpinnerNumberModel(pauseInitialeSec, 0.0, 10.0, 0.5));
+        pauseHoldSpinner.setFont(Polices.texte(Font.BOLD, 13));
+        pauseHoldSpinner.setPreferredSize(new Dimension(70, 28));
+        pauseHoldSpinner.addChangeListener(e -> {
+            if (testVoiceDetector != null) {
+                testVoiceDetector.setPauseHoldMillis(getSelectedPauseHoldMillis());
+            }
+        });
+
+        JPanel panneauAvance = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 4));
+        panneauAvance.setBackground(new Color(248, 249, 251));
+        panneauAvance.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(228, 231, 236), 1, true),
+                BorderFactory.createEmptyBorder(4, 10, 4, 10)));
+        panneauAvance.add(new JLabel(I18n.get("voice.pause.label")));
+        panneauAvance.add(pauseHoldSpinner);
+        panneauAvance.add(new JLabel(I18n.get("voice.pause.hint")));
+        for (double valSec : new double[] { 1.5, 2.5, 4.0 }) {
+            JButton btnPreset = createMiniButton(valSec + "s");
+            btnPreset.addActionListener(e -> pauseHoldSpinner.setValue(valSec));
+            panneauAvance.add(btnPreset);
+        }
+        panneauAvance.setVisible(false); // caché par défaut
+
+        btnOptionsAvancees.addActionListener(e -> {
+            boolean afficher = !panneauAvance.isVisible();
+            panneauAvance.setVisible(afficher);
+            btnOptionsAvancees.setText(I18n.get(afficher ? "voice.advanced.hide" : "voice.advanced.show"));
+            carteVoix.revalidate();
+            carteVoix.repaint();
+        });
+
+        GridBagConstraints ligneAvancee = creerContraintes();
+        ligneAvancee.gridx = 0;
+        ligneAvancee.gridy = 7;
+        ligneAvancee.gridwidth = 2;
+        carteVoix.add(panneauAvance, ligneAvancee);
 
         page.add(carteVoix);
         return new JScrollPane(page);
@@ -818,29 +1169,64 @@ public class AdminDialog extends JDialog {
         }
     }
 
+    private String getSelectedMicDeviceName() {
+        if (micDeviceCombo == null || micDeviceCombo.getSelectedIndex() <= 0) {
+            return "";
+        }
+        Object selection = micDeviceCombo.getSelectedItem();
+        return (selection != null) ? selection.toString() : "";
+    }
+
+    private int getSelectedPauseHoldMillis() {
+        if (pauseHoldSpinner == null) {
+            return 2500;
+        }
+        double secondes = ((Number) pauseHoldSpinner.getValue()).doubleValue();
+        return (int) Math.round(secondes * 1000.0);
+    }
+
     private void startMicTest() {
         if (testVoiceDetector == null) {
             testVoiceDetector = new IqamaVoiceDetector();
         }
         testVoiceDetector.setThreshold(thresholdSlider.getValue());
-        testVoiceDetector.startListening(null); // null : on veut juste mesurer le volume
+        testVoiceDetector.setPauseHoldMillis(getSelectedPauseHoldMillis());
+        testVoiceDetector.setPreferredMixerName(getSelectedMicDeviceName());
+        testVoiceDetector.startListening(null); // null : mode test continu (ne se coupe pas à 100 %)
 
         micTestButton.setText(I18n.get("btn.mic.stop"));
 
-        // Toutes les 100 ms, on lit le dernier niveau sonore et on met la barre à jour
+        // Toutes les 100 ms, on lit l'analyse vocale et on met les deux barres à jour
         if (micLevelTimer != null) {
             micLevelTimer.stop();
         }
         micLevelTimer = new Timer(100, e -> {
             if (!testVoiceDetector.isListening()) {
-                stopMicTest(); // le micro s'est arrêté tout seul (indisponible, ou voix détectée)
+                stopMicTest(); // le micro est indisponible
                 return;
             }
-            int niveau = testVoiceDetector.getLastRms();
-            boolean depasse = niveau >= testVoiceDetector.getThreshold();
-            micLiveProgressBar.setValue(niveau);
-            micLiveProgressBar.setString(I18n.get("mic.active") + niveau + (depasse ? I18n.get("mic.exceeded") : ""));
-            micLiveProgressBar.setForeground(depasse ? new Color(220, 53, 69) : new Color(40, 167, 69));
+            int niveauVocal = testVoiceDetector.getLastRms();
+            int confirmation = testVoiceDetector.getConfirmationPercent();
+            int bruitAmbiant = testVoiceDetector.getAmbientRms();
+            int seuilDynamique = testVoiceDetector.getEffectiveThreshold();
+            IqamaVoiceDetector.SignalState etat = testVoiceDetector.getDisplaySignalState();
+
+            micLiveProgressBar.setValue(niveauVocal);
+            if (etat == IqamaVoiceDetector.SignalState.VOICE_DETECTED) {
+                micLiveProgressBar.setString(I18n.get("mic.active") + niveauVocal + I18n.get("mic.exceeded"));
+                micLiveProgressBar.setForeground(new Color(25, 135, 84));
+            } else if (etat == IqamaVoiceDetector.SignalState.NOISE_IGNORED) {
+                micLiveProgressBar.setString(I18n.get("mic.active") + niveauVocal + I18n.get("mic.noise.ignored"));
+                micLiveProgressBar.setForeground(new Color(230, 126, 34));
+            } else {
+                micLiveProgressBar.setString(I18n.get("mic.active") + niveauVocal);
+                micLiveProgressBar.setForeground(new Color(40, 167, 69));
+            }
+
+            micConfirmProgressBar.setValue(confirmation);
+            micConfirmProgressBar.setString(String.format(
+                    I18n.get("mic.ambient.info"), confirmation, bruitAmbiant, seuilDynamique));
+            micConfirmProgressBar.setForeground(confirmation >= 100 ? COLOR_GREEN : COLOR_GOLD);
         });
         micLevelTimer.start();
     }
@@ -856,6 +1242,11 @@ public class AdminDialog extends JDialog {
         micTestButton.setText(I18n.get("btn.mic.test"));
         micLiveProgressBar.setValue(0);
         micLiveProgressBar.setString(I18n.get("mic.inactive"));
+        if (micConfirmProgressBar != null) {
+            micConfirmProgressBar.setValue(0);
+            micConfirmProgressBar.setString(String.format(
+                    I18n.get("mic.ambient.info"), 0, 0, thresholdSlider.getValue()));
+        }
     }
 
     /**
@@ -888,6 +1279,18 @@ public class AdminDialog extends JDialog {
         simButton.addActionListener(e -> {
             if (prayerStateController != null) {
                 stopAllAudio();
+                // Appliquer immédiatement en mémoire les réglages d'Iqama, de durée de prière et de micro pour la simulation
+                for (int i = 0; i < iqamaSpinners.length; i++) {
+                    configManager.setIqamaMinutes(DailyPrayerTimes.MANDATORY_NAMES[i], (Integer) iqamaSpinners[i].getValue());
+                }
+                if (prayerDurationSpinner != null) {
+                    configManager.setPrayerDurationMinutes((Integer) prayerDurationSpinner.getValue());
+                }
+                configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
+                configManager.setVoiceThreshold(thresholdSlider.getValue());
+                configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
+                configManager.setVoicePauseMs(getSelectedPauseHoldMillis());
+                configManager.setVoiceDevice(getSelectedMicDeviceName());
                 setVisible(false);
                 prayerStateController.startAdhanSequence("dohr");
             }
@@ -941,6 +1344,8 @@ public class AdminDialog extends JDialog {
         if (reponse == JOptionPane.YES_OPTION) {
             configManager.initDefaults();
             configManager.save();
+            scheduleLoader.loadFromFile(new File("resources/horaires", configManager.getCityCsv()));
+            timeCheckService.refreshTodayTimes();
             mainFrame.reloadUI();
             buildUI();
         }
@@ -955,32 +1360,47 @@ public class AdminDialog extends JDialog {
         // Langue
         configManager.setAppLanguage(langComboBox.getSelectedIndex() == 0 ? I18n.LANG_AR : I18n.LANG_FR);
 
-        // Onglet 1 : mosquée et textes
+        // Onglet 1 : mosquée, versets coraniques, durée de rotation et annonces/invocations
         configManager.setMosqueName(mosqueNameField.getText().trim());
-        configManager.setQuranVerse(quranVerseField.getText().trim());
+        configManager.setQuranVerse(quranVerseArea.getText().trim());
+        if (rotationSecondsSpinner != null) {
+            configManager.setRotationSeconds((Integer) rotationSecondsSpinner.getValue());
+        }
         configManager.setWeatherTemp(weatherTempField.getText().trim());
         configManager.setWeatherMinMax(weatherMinMaxField.getText().trim());
         configManager.setAnnouncementText(announcementArea.getText().trim());
 
-        // Onglet 2 : si la ville a changé, on recharge le fichier d'horaires
+        // Onglet 2 : ville, décalages manuels des 6 horaires, calendrier et horloge
         String csvChoisi = (String) csvFilesCombo.getSelectedItem();
         if (csvChoisi != null && !csvChoisi.equals(configManager.getCityCsv())) {
             configManager.setCityCsv(csvChoisi);
             scheduleLoader.loadFromFile(new File("resources/horaires", csvChoisi));
-            timeCheckService.refreshTodayTimes();
         }
+        if (prayerOffsetSpinners != null) {
+            for (int i = 0; i < HORAIRES_AFFICHES.length; i++) {
+                configManager.setPrayerOffsetMinutes(HORAIRES_AFFICHES[i][0], (Integer) prayerOffsetSpinners[i].getValue());
+            }
+        }
+        timeCheckService.refreshTodayTimes();
+
         configManager.setHijriAdjustment((Integer) hijriSpinner.getValue());
         configManager.setDuhaOffset((Integer) duhaOffsetSpinner.getValue());
         configManager.setClock24h(clock24Radio.isSelected());
 
-        // Onglet 3 : minuteurs d'Iqama
+        // Onglet 3 : minuteurs d'Iqama et durée de l'écran noir de prière
         for (int i = 0; i < iqamaSpinners.length; i++) {
             configManager.setIqamaMinutes(DailyPrayerTimes.MANDATORY_NAMES[i], (Integer) iqamaSpinners[i].getValue());
+        }
+        if (prayerDurationSpinner != null) {
+            configManager.setPrayerDurationMinutes((Integer) prayerDurationSpinner.getValue());
         }
 
         // Onglet 4 : microphone
         configManager.setVoiceEnabled(voiceEnabledCheck.isSelected());
         configManager.setVoiceThreshold(thresholdSlider.getValue());
+        configManager.setVoiceGuardSeconds((Integer) guardDelaySpinner.getValue());
+        configManager.setVoicePauseMs(getSelectedPauseHoldMillis());
+        configManager.setVoiceDevice(getSelectedMicDeviceName());
 
         // Enregistrement dans le fichier + rafraîchissement du tableau de bord
         configManager.save();

@@ -11,19 +11,23 @@ import javax.swing.SwingConstants;
 import javax.swing.Timer;
 
 /**
- * Le bandeau en bas de l'écran : il affiche une annonce ou un hadith,
- * puis passe automatiquement à la suivante toutes les 30 secondes.
+ * Le bandeau en bas de l'écran : il affiche une invocation (Dua), un hadith ou une annonce,
+ * puis passe automatiquement à la suivante selon la durée choisie dans l'administration (10 s par défaut).
  *
- * Le texte des annonces est une seule chaîne où les annonces sont séparées par "|".
- * Exemple :  "Hadith numéro 1 | Hadith numéro 2 | Annonce 3"
+ * Le texte est une seule chaîne où les éléments sont séparés par "|".
  */
 public class AnnouncementTicker extends JPanel {
 
-    private final List<String> announcements = new ArrayList<>(); // la liste des annonces
-    private int currentIndex = 0;                                 // l'annonce affichée en ce moment
+    private final List<String> announcements = new ArrayList<>();
+    private int currentIndex = 0;
     private final JLabel label;
+    private final Timer minuteur;
 
     public AnnouncementTicker(String initialText) {
+        this(initialText, 10);
+    }
+
+    public AnnouncementTicker(String initialText, int intervalSeconds) {
         setLayout(new BorderLayout());
         setOpaque(false);
 
@@ -34,13 +38,23 @@ public class AnnouncementTicker extends JPanel {
 
         setAnnouncementText(initialText);
 
-        // Toutes les 30 secondes (30 000 ms), on passe à l'annonce suivante
-        Timer minuteur = new Timer(30_000, e -> nextAnnouncement());
+        int delaiMs = Math.max(3, intervalSeconds) * 1000;
+        minuteur = new Timer(delaiMs, e -> nextAnnouncement());
         minuteur.start();
     }
 
     /**
-     * Remplace les annonces : on découpe le texte à chaque "|".
+     * Modifie dynamiquement la durée (en secondes) entre deux invocations/annonces.
+     */
+    public void setIntervalSeconds(int seconds) {
+        int delaiMs = Math.max(3, seconds) * 1000;
+        minuteur.setDelay(delaiMs);
+        minuteur.setInitialDelay(delaiMs);
+        minuteur.restart();
+    }
+
+    /**
+     * Remplace les invocations/annonces : on découpe le texte à chaque "|".
      */
     public void setAnnouncementText(String rawText) {
         announcements.clear();
@@ -54,9 +68,9 @@ public class AnnouncementTicker extends JPanel {
             }
         }
 
-        // Si l'administrateur n'a rien écrit, on affiche des hadiths par défaut
         if (announcements.isEmpty()) {
-            announcements.add("قال ﷺ : ما ملأ ابن آدم وعاءً شرًا من بطنه");
+            announcements.add("اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ");
+            announcements.add("قال ﷺ : الدُّعَاءُ لَا يُرَدُّ بَيْنَ الأَذَانِ وَالإِقَامَةِ");
             announcements.add("قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين");
             announcements.add("قال ﷺ : أرحنا بها يا بلال");
         }

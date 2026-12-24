@@ -79,6 +79,22 @@ public class DailyPrayerTimes {
     }
 
     /**
+     * Retourne une copie des horaires du jour avec un décalage manuel (en minutes, positif ou négatif)
+     * appliqué à chaque horaire.
+     */
+    public DailyPrayerTimes withOffsets(int fajrOffset, int chourouqOffset, int dohrOffset,
+                                        int asrOffset, int maghribOffset, int ichaOffset) {
+        return new DailyPrayerTimes(
+                fajr.plusMinutes(fajrOffset),
+                chourouq.plusMinutes(chourouqOffset),
+                dohr.plusMinutes(dohrOffset),
+                asr.plusMinutes(asrOffset),
+                maghrib.plusMinutes(maghribOffset),
+                icha.plusMinutes(ichaOffset)
+        );
+    }
+
+    /**
      * Retourne l'heure d'une prière à partir de son nom (majuscules/minuscules ignorées).
      * Retourne null si le nom est inconnu.
      */

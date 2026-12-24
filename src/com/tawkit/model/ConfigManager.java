@@ -24,15 +24,22 @@ public class ConfigManager {
     private static final String KEY_CITY_CSV = "city.csv";
     private static final String KEY_VOICE_ENABLED = "voice.enabled";
     private static final String KEY_VOICE_THRESHOLD = "voice.threshold";
+    private static final String KEY_VOICE_GUARD_SECONDS = "voice.guard.seconds";
+    private static final String KEY_VOICE_PAUSE_MS = "voice.pause.ms";
+    private static final String KEY_VOICE_DEVICE = "voice.device";
     private static final String KEY_HIJRI_ADJUSTMENT = "hijri.adjustment";
     private static final String KEY_ANNOUNCEMENT_TEXT = "announcement.text";
     private static final String KEY_QURAN_VERSE = "quran.verse";
+    private static final String KEY_ROTATION_SECONDS = "rotation.seconds";
     private static final String KEY_WEATHER_TEMP = "weather.temp";
     private static final String KEY_WEATHER_MINMAX = "weather.minmax";
     private static final String KEY_DUHA_OFFSET = "duha.offset";
+    private static final String KEY_PRAYER_DURATION_MINUTES = "prayer.duration.minutes";
     private static final String KEY_CLOCK_24H = "clock.format24";
     // Pour l'Iqama il y a une clé par prière : "iqama.fajr", "iqama.dohr", "iqama.asr"...
     private static final String PREFIXE_IQAMA = "iqama.";
+    // Décalage manuel en minutes par horaire : "prayer.offset.fajr", "prayer.offset.chourouq", etc.
+    private static final String PREFIXE_OFFSET_PRIERE = "prayer.offset.";
 
     // La valeur par défaut de chaque paramètre : { clé, valeur }
     private static final String[][] VALEURS_PAR_DEFAUT = {
@@ -44,11 +51,22 @@ public class ConfigManager {
         { PREFIXE_IQAMA + "asr", "10" },
         { PREFIXE_IQAMA + "maghrib", "10" },
         { PREFIXE_IQAMA + "icha", "10" },
+        { KEY_PRAYER_DURATION_MINUTES, "5" },
+        { PREFIXE_OFFSET_PRIERE + "fajr", "0" },
+        { PREFIXE_OFFSET_PRIERE + "chourouq", "0" },
+        { PREFIXE_OFFSET_PRIERE + "dohr", "0" },
+        { PREFIXE_OFFSET_PRIERE + "asr", "0" },
+        { PREFIXE_OFFSET_PRIERE + "maghrib", "0" },
+        { PREFIXE_OFFSET_PRIERE + "icha", "0" },
         { KEY_VOICE_ENABLED, "true" },
-        { KEY_VOICE_THRESHOLD, "1200" },
+        { KEY_VOICE_THRESHOLD, "2500" },
+        { KEY_VOICE_GUARD_SECONDS, "10" },
+        { KEY_VOICE_PAUSE_MS, "2500" },
+        { KEY_VOICE_DEVICE, "" },
         { KEY_HIJRI_ADJUSTMENT, "0" },
-        { KEY_ANNOUNCEMENT_TEXT, "قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم" },
-        { KEY_QURAN_VERSE, "﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾" },
+        { KEY_ROTATION_SECONDS, "10" },
+        { KEY_ANNOUNCEMENT_TEXT, "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ | اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ | قال ﷺ : الدُّعَاءُ لَا يُرَدُّ بَيْنَ الأَذَانِ وَالإِقَامَةِ | قراءة الحزب الراتب جماعة بعد صلاتي الصبح والمغرب (سنة مساجد المملكة المغربية) | قال ﷺ : الصلاة عماد الدين من أقامها فقد أقام الدين | قال ﷺ : أرحنا بها يا بلال | تقبل الله صلاتكم وطاعاتكم" },
+        { KEY_QURAN_VERSE, "﴿ إِنَّ ٱلصَّلَوٰةَ كَانَتْ عَلَى ٱلْمُؤْمِنِينَ كِتَٰبًا مَّوْقُوتًا ﴾ | ﴿ وَمَن يُؤْمِن بِٱللَّهِ يَهْدِ قَلْبَهُۥ ﴾ | ﴿ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾ | ﴿ وَأَقِمِ ٱلصَّلَوٰةَ إِنَّ ٱلصَّلَوٰةَ تَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ ﴾ | ﴿ حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ ﴾ | ﴿ إِنَّمَا يَعْمُرُ مَسَاجِدَ اللَّهِ مَنْ آمَنَ بِاللَّهِ وَالْيَوْمِ الْآخِرِ وَأَقَامَ الصَّلَاةَ ﴾ | ﴿ رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي رَبَّنَا وَتَقَبَّلْ دُعَاءِ ﴾ | ﴿ وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ ﴾ | ﴿ فِي بُيُوتٍ أَذِنَ اللَّهُ أَن تُرْفَعَ وَيُذْكَرَ فِيهَا اسْمُهُ ﴾ | ﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ﴾" },
         { KEY_WEATHER_TEMP, "21°" },
         { KEY_WEATHER_MINMAX, "24° 17°" },
         { KEY_DUHA_OFFSET, "15" },
@@ -154,6 +172,18 @@ public class ConfigManager {
         proprietes.setProperty(KEY_QURAN_VERSE, verse);
     }
 
+    /**
+     * Durée d'affichage (en secondes) avant de passer au verset coranique ou à l'invocation suivante (10 s par défaut).
+     */
+    public int getRotationSeconds() {
+        return Math.max(3, Math.min(300, lireEntier(KEY_ROTATION_SECONDS, 10)));
+    }
+
+    public void setRotationSeconds(int seconds) {
+        int borne = Math.max(3, Math.min(300, seconds));
+        proprietes.setProperty(KEY_ROTATION_SECONDS, String.valueOf(borne));
+    }
+
     public String getWeatherTemp() {
         return proprietes.getProperty(KEY_WEATHER_TEMP);
     }
@@ -187,6 +217,50 @@ public class ConfigManager {
         proprietes.setProperty(PREFIXE_IQAMA + prayerName.toLowerCase(), String.valueOf(minutes));
     }
 
+    /**
+     * Durée de la prière après l'Iqama pendant laquelle l'écran reste 100 % noir (5 minutes par défaut).
+     */
+    public int getPrayerDurationMinutes() {
+        return Math.max(1, Math.min(60, lireEntier(KEY_PRAYER_DURATION_MINUTES, 5)));
+    }
+
+    public void setPrayerDurationMinutes(int minutes) {
+        int borne = Math.max(1, Math.min(60, minutes));
+        proprietes.setProperty(KEY_PRAYER_DURATION_MINUTES, String.valueOf(borne));
+    }
+
+    // ================= Ajustement manuel des horaires de prière (en minutes) =================
+
+    public int getPrayerOffsetMinutes(String prayerName) {
+        if (prayerName == null) {
+            return 0;
+        }
+        return lireEntier(PREFIXE_OFFSET_PRIERE + prayerName.toLowerCase(), 0);
+    }
+
+    public void setPrayerOffsetMinutes(String prayerName, int offsetMinutes) {
+        if (prayerName != null) {
+            proprietes.setProperty(PREFIXE_OFFSET_PRIERE + prayerName.toLowerCase(), String.valueOf(offsetMinutes));
+        }
+    }
+
+    /**
+     * Applique les décalages manuels configurés aux 6 horaires d'une journée.
+     */
+    public DailyPrayerTimes applyPrayerOffsets(DailyPrayerTimes horairesBruts) {
+        if (horairesBruts == null) {
+            return null;
+        }
+        return horairesBruts.withOffsets(
+                getPrayerOffsetMinutes(DailyPrayerTimes.FAJR),
+                getPrayerOffsetMinutes(DailyPrayerTimes.CHOUROUQ),
+                getPrayerOffsetMinutes(DailyPrayerTimes.DOHR),
+                getPrayerOffsetMinutes(DailyPrayerTimes.ASR),
+                getPrayerOffsetMinutes(DailyPrayerTimes.MAGHRIB),
+                getPrayerOffsetMinutes(DailyPrayerTimes.ICHA)
+        );
+    }
+
     // ================= Microphone =================
 
     public boolean isVoiceEnabled() {
@@ -198,11 +272,36 @@ public class ConfigManager {
     }
 
     public int getVoiceThreshold() {
-        return lireEntier(KEY_VOICE_THRESHOLD, 1200);
+        return lireEntier(KEY_VOICE_THRESHOLD, 2500);
     }
 
     public void setVoiceThreshold(int threshold) {
         proprietes.setProperty(KEY_VOICE_THRESHOLD, String.valueOf(threshold));
+    }
+
+    public int getVoiceGuardSeconds() {
+        return Math.max(0, lireEntier(KEY_VOICE_GUARD_SECONDS, 10));
+    }
+
+    public void setVoiceGuardSeconds(int seconds) {
+        proprietes.setProperty(KEY_VOICE_GUARD_SECONDS, String.valueOf(Math.max(0, seconds)));
+    }
+
+    public int getVoicePauseMs() {
+        return Math.max(0, Math.min(15000, lireEntier(KEY_VOICE_PAUSE_MS, 2500)));
+    }
+
+    public void setVoicePauseMs(int millis) {
+        int borne = Math.max(0, Math.min(15000, millis));
+        proprietes.setProperty(KEY_VOICE_PAUSE_MS, String.valueOf(borne));
+    }
+
+    public String getVoiceDevice() {
+        return proprietes.getProperty(KEY_VOICE_DEVICE, "").trim();
+    }
+
+    public void setVoiceDevice(String deviceName) {
+        proprietes.setProperty(KEY_VOICE_DEVICE, (deviceName != null) ? deviceName.trim() : "");
     }
 
     // ================= Calendrier et horloge =================
